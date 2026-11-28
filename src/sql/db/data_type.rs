@@ -124,6 +124,54 @@ impl From<Type> for duckdb::types::Type {
 }
 
 impl Type {
+    pub fn to_sql(&self) -> AppResult<String> {
+        Ok(match self {
+            Self::Boolean => "BOOLEAN".to_owned(),
+            Self::TinyInt => "TINYINT".to_owned(),
+            Self::SmallInt => "SMALLINT".to_owned(),
+            Self::Int => "INTEGER".to_owned(),
+            Self::BigInt => "BIGINT".to_owned(),
+            Self::HugeInt => "HUGEINT".to_owned(),
+            Self::UHugeInt => "UHUGEINT".to_owned(),
+            Self::UTinyInt => "UTINYINT".to_owned(),
+            Self::USmallInt => "USMALLINT".to_owned(),
+            Self::UInt => "UINTEGER".to_owned(),
+            Self::UBigInt => "UBIGINT".to_owned(),
+            Self::Float => "FLOAT".to_owned(),
+            Self::Double => "DOUBLE".to_owned(),
+            Self::Decimal => "DECIMAL".to_owned(),
+            Self::Timestamp => "TIMESTAMP".to_owned(),
+            Self::Text => "VARCHAR".to_owned(),
+            Self::Blob => "BLOB".to_owned(),
+            Self::Geometry => "GEOMETRY".to_owned(),
+            Self::Date32 => "DATE".to_owned(),
+            Self::Time64 => "TIME".to_owned(),
+            Self::Interval => "INTERVAL".to_owned(),
+            Self::Variant => "VARIANT".to_owned(),
+            Self::List(item) => format!("{}[]", item.to_sql()?),
+            Self::Array(item, size) => format!("{}[{size}]", item.to_sql()?),
+            Self::Map(key, value) => format!("MAP({}, {})", key.to_sql()?, value.to_sql()?),
+            Self::Struct(fields) => {
+                let mut sql = "STRUCT(".to_owned();
+                for (idx, (name, field)) in fields.iter().enumerate() {
+                    if idx > 0 {
+                        sql.push_str(", ");
+                    }
+                    sql.push_str(&format!(
+                        "\"{}\" {}",
+                        name.replace('"', "\"\""),
+                        field.to_sql()?
+                    ));
+                }
+                sql.push(')');
+                sql
+            }
+            Self::Null | Self::Enum | Self::Union | Self::Any => {
+                return Err(anyhow!("{self:?} can not be used as a column type"));
+            }
+        })
+    }
+
     pub(super) fn from_column(
         logical: &duckdb::core::LogicalTypeHandle,
         arrow: &duckdb::arrow::datatypes::DataType,

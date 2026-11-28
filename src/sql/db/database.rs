@@ -1,6 +1,9 @@
 use duckdb::{Connection, Params};
 
-use crate::{AppResult, sql::db::Statement};
+use crate::{
+    AppResult,
+    sql::db::{Appender, Statement},
+};
 
 #[derive(Debug)]
 pub struct Database {
@@ -28,6 +31,12 @@ impl Database {
 
     pub fn execute_batch(&self, sql: &str) -> AppResult<()> {
         Ok(self.conn.execute_batch(sql)?)
+    }
+
+    pub fn appender(&self, table: &str) -> AppResult<Appender<'_>> {
+        Ok(Appender {
+            app: self.conn.appender(table)?,
+        })
     }
 
     pub fn prepare(&self, sql: &str) -> AppResult<Statement<'_>> {

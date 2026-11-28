@@ -1,3 +1,4 @@
+mod appender;
 mod avro;
 mod compression;
 mod csv;
