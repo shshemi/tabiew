@@ -12,14 +12,14 @@ use crate::{
 };
 
 #[derive(Debug, Clone, Default)]
-pub struct Appender {}
+pub(super) struct Appender {}
 
 impl Appender {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self {}
     }
 
-    pub fn run(&self, source: impl Source) -> Receiver<()> {
+    pub(super) fn run(&self, source: impl Source) -> Receiver<()> {
         let this = self.clone();
         let (send, recv) = channel();
         submit(move |db| send.send(this.import(db, source)));
@@ -70,13 +70,13 @@ fn create_table_sql(name: &str, schema: &Schema) -> AppResult<String> {
     Ok(sql)
 }
 
-pub trait Source: Send + 'static {
+pub(super) trait Source: Send + 'static {
     type Item: Table;
 
     fn tables(self) -> impl Iterator<Item = AppResult<Self::Item>>;
 }
 
-pub trait Table {
+pub(super) trait Table {
     fn name(&self) -> &str;
 
     fn schema(&self) -> &Schema;
@@ -84,7 +84,7 @@ pub trait Table {
     fn rows(self) -> impl Iterator<Item = AppResult<Row>>;
 }
 
-pub type Row = Vec<Value>;
+pub(super) type Row = Vec<Value>;
 
 #[cfg(test)]
 mod tests {
