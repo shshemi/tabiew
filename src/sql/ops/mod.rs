@@ -1,4 +1,5 @@
 mod drop_table_or_view;
+pub mod exporters;
 pub mod extensions;
 pub mod fetchers;
 pub mod importers;
