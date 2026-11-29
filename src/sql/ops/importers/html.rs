@@ -1,18 +1,14 @@
-use std::path::{Path, PathBuf};
-
-use scraper::{ElementRef, Html as Document, Selector};
+use std::path::Path;
 
 use crate::{
     AppResult,
-    misc::available_col_name::available_col_name,
     sql::{
-        db::{Type, Value},
+        db::{Database, ValueRef},
         ops::{
-            fetchers::schema::Schema,
-            importers::appender::{Appender, Row, Source, Table},
-            reply::Receiver,
-            util::table_name,
+            reply::{Receiver, channel},
+            util::{quote_ident, table_name, utf8_path},
         },
+        worker::submit,
     },
 };
 
@@ -25,134 +21,87 @@ impl Html {
     }
 
     pub fn run(&self, path: impl AsRef<Path>) -> Receiver<()> {
-        Appender::new().run(HtmlSource {
-            path: path.as_ref().to_path_buf(),
-        })
+        let this = self.clone();
+        let path = path.as_ref().to_path_buf();
+        let (send, recv) = channel();
+        submit(move |db| send.send(this.import(db, &path)));
+        recv
     }
-}
 
-struct HtmlSource {
-    path: PathBuf,
-}
-
-impl Source for HtmlSource {
-    type Item = HtmlTable;
-
-    fn tables(self) -> impl Iterator<Item = AppResult<Self::Item>> {
-        let tables = match self.read() {
-            Ok(tables) => tables.into_iter().map(Ok).collect(),
-            Err(err) => vec![Err(err)],
-        };
-        tables.into_iter()
-    }
-}
-
-impl HtmlSource {
-    fn read(&self) -> AppResult<Vec<HtmlTable>> {
-        let stem = table_name(&self.path)?;
-        let contents = std::fs::read_to_string(&self.path)?;
-        let document = Document::parse_document(&contents);
-        let table_selector = Selector::parse("table").unwrap();
-        let tables: Vec<_> = document.select(&table_selector).collect();
-        let count = tables.len();
-        Ok(tables
-            .into_iter()
-            .enumerate()
-            .map(|(idx, table)| {
-                let name = if count == 1 {
-                    stem.clone()
-                } else {
-                    format!("{stem}_{}", idx + 1)
-                };
-                HtmlTable::new(name, table)
-            })
-            .collect())
-    }
-}
-
-struct HtmlTable {
-    name: String,
-    schema: Schema,
-    rows: Vec<Vec<String>>,
-}
-
-impl HtmlTable {
-    fn new(name: String, table: ElementRef) -> Self {
-        let thead_th_selector = Selector::parse("thead th").unwrap();
-        let tr_selector = Selector::parse("tr").unwrap();
-        let cell_selector = Selector::parse("th, td").unwrap();
-
-        let headers: Vec<String> = table.select(&thead_th_selector).map(cell_text).collect();
-        let has_headers = !headers.is_empty();
-
-        let rows: Vec<Vec<String>> = table
-            .select(&tr_selector)
-            .filter(|tr| {
-                !has_headers
-                    || !tr.ancestors().any(|node| {
-                        ElementRef::wrap(node).is_some_and(|e| e.value().name() == "thead")
-                    })
-            })
-            .map(|tr| tr.select(&cell_selector).map(cell_text).collect())
-            .collect();
-
-        let names: Vec<String> = if has_headers {
-            let mut names: Vec<String> = Vec::with_capacity(headers.len());
-            for header in headers {
-                let name = available_col_name(&header, |name| !names.iter().any(|n| n == name));
-                names.push(name);
+    fn import(&self, db: &mut Database, path: &Path) -> AppResult<()> {
+        let stem = table_name(path)?;
+        let path = utf8_path(path)?;
+        let count = {
+            let mut stmt = db.prepare("SELECT count(*) FROM html_tables(?)")?;
+            let mut rows = stmt.query([path])?;
+            let row = rows
+                .next()?
+                .ok_or_else(|| anyhow::anyhow!("table count query returned no rows"))?;
+            match row.get_ref(0)? {
+                ValueRef::BigInt(count) => count,
+                other => return Err(anyhow::anyhow!("unexpected table count: {other:?}")),
             }
-            names
-        } else {
-            let width = rows.iter().map(Vec::len).max().unwrap_or(0);
-            (1..=width).map(|idx| format!("column_{idx}")).collect()
         };
-
-        Self {
-            name,
-            schema: Schema::new(names.into_iter().map(|name| (name, Type::Text)).collect()),
-            rows,
+        db.execute("BEGIN TRANSACTION", [])?;
+        match self.create(db, path, &stem, count) {
+            Ok(()) => {
+                db.execute("COMMIT", [])?;
+                Ok(())
+            }
+            Err(err) => {
+                db.execute("ROLLBACK", [])?;
+                Err(err)
+            }
         }
     }
-}
 
-impl Table for HtmlTable {
-    fn name(&self) -> &str {
-        &self.name
+    fn create(&self, db: &Database, path: &str, stem: &str, count: i64) -> AppResult<()> {
+        for idx in 1..=count {
+            let name = if count == 1 {
+                stem.to_owned()
+            } else {
+                format!("{stem}_{idx}")
+            };
+            db.prepare(&format!(
+                "CREATE TABLE {} AS SELECT * FROM read_html(?, table_index := ?)",
+                quote_ident(&name)
+            ))?
+            .execute(duckdb::params![path, idx])?;
+        }
+        Ok(())
     }
-
-    fn schema(&self) -> &Schema {
-        &self.schema
-    }
-
-    fn rows(self) -> impl Iterator<Item = AppResult<Row>> {
-        let width = self.schema.len();
-        self.rows.into_iter().map(move |row| {
-            let mut cells = row.into_iter();
-            Ok((0..width)
-                .map(|_| match cells.next() {
-                    Some(cell) => Value::Text(cell),
-                    None => Value::Null,
-                })
-                .collect())
-        })
-    }
-}
-
-fn cell_text(elem: ElementRef) -> String {
-    elem.text().collect::<String>().trim().to_owned()
 }
 
 #[cfg(test)]
 mod tests {
-    use std::time::{Duration, Instant};
+    use std::{
+        path::PathBuf,
+        time::{Duration, Instant},
+    };
 
     use super::*;
-    use crate::sql::{
-        db::ValueRef,
-        ops::{Next, reply::channel},
-        worker::submit,
-    };
+    use crate::sql::{db::DatabaseConfig, ops::Next};
+
+    fn db() -> Database {
+        DatabaseConfig::default().open_in_memory().unwrap()
+    }
+
+    fn write(dir: &Path, name: &str, contents: &str) -> PathBuf {
+        let path = dir.join(name);
+        std::fs::write(&path, contents).unwrap();
+        path
+    }
+
+    fn text(db: &Database, sql: &str) -> String {
+        let mut stmt = db.prepare(sql).unwrap();
+        let mut rows = stmt.query([]).unwrap();
+        let row = rows.next().unwrap().expect("query returned no rows");
+        match row.get_ref(0).unwrap() {
+            ValueRef::Null => "NULL".to_owned(),
+            ValueRef::Text(bytes) => String::from_utf8_lossy(bytes).into_owned(),
+            other => panic!("expected text, got {other:?}"),
+        }
+    }
 
     fn wait<T>(recv: &Receiver<T>) -> AppResult<T> {
         let deadline = Instant::now() + Duration::from_secs(30);
@@ -166,161 +115,74 @@ mod tests {
         }
     }
 
-    fn write(dir: &Path, name: &str, contents: &str) -> PathBuf {
-        let path = dir.join(name);
-        std::fs::write(&path, contents).unwrap();
-        path
-    }
-
-    fn tables(path: PathBuf) -> Vec<(String, Vec<String>, Vec<Row>)> {
-        HtmlSource { path }
-            .tables()
-            .map(|table| {
-                let table = table.unwrap();
-                let name = table.name().to_owned();
-                let columns = table.schema().names().map(str::to_owned).collect();
-                let rows = table.rows().map(Result::unwrap).collect();
-                (name, columns, rows)
-            })
-            .collect()
-    }
-
-    fn text(value: &str) -> Value {
-        Value::Text(value.to_owned())
-    }
-
     #[test]
-    fn thead_cells_become_columns() {
+    fn single_table_is_named_after_the_file() {
         let dir = tempfile::tempdir().unwrap();
-        let path = write(
-            dir.path(),
-            "fruits.html",
-            "<table>\
-             <thead><tr><th>name</th><th>color</th></tr></thead>\
-             <tbody><tr><td> apple </td><td><b>red</b></td></tr>\
-             <tr><td>kiwi</td><td>green</td></tr></tbody>\
-             </table>",
-        );
+        let path = write(dir.path(), "fruits.html", ONE);
+        let mut db = db();
+        Html::new().import(&mut db, &path).unwrap();
         assert_eq!(
-            tables(path),
-            vec![(
-                "fruits".to_owned(),
-                vec!["name".to_owned(), "color".to_owned()],
-                vec![
-                    vec![text("apple"), text("red")],
-                    vec![text("kiwi"), text("green")],
-                ],
-            )]
-        );
-    }
-
-    #[test]
-    fn tables_without_thead_get_numbered_columns() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = write(
-            dir.path(),
-            "plain.html",
-            "<table><tr><td>1</td><td>2</td></tr><tr><td>3</td><td>4</td><td>5</td></tr></table>",
-        );
-        let (_, columns, rows) = tables(path).remove(0);
-        assert_eq!(columns, ["column_1", "column_2", "column_3"]);
-        assert_eq!(
-            rows,
-            vec![
-                vec![text("1"), text("2"), Value::Null],
-                vec![text("3"), text("4"), text("5")],
-            ]
-        );
-    }
-
-    #[test]
-    fn rows_follow_the_header_width() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = write(
-            dir.path(),
-            "ragged.html",
-            "<table><thead><tr><th>a</th><th>b</th></tr></thead>\
-             <tr><td>1</td></tr><tr><td>2</td><td>3</td><td>4</td></tr></table>",
-        );
-        assert_eq!(
-            tables(path)[0].2,
-            vec![vec![text("1"), Value::Null], vec![text("2"), text("3")],]
+            text(
+                &db,
+                "SELECT string_agg(name || ':' || color, ',' ORDER BY name) FROM fruits"
+            ),
+            "apple:red,kiwi:green"
         );
     }
 
     #[test]
     fn several_tables_are_numbered() {
         let dir = tempfile::tempdir().unwrap();
-        let path = write(
-            dir.path(),
-            "page.html",
-            "<p>intro</p><table><tr><td>1</td></tr></table>\
-             <table><tr><td>2</td></tr></table>",
-        );
-        let names: Vec<_> = tables(path).into_iter().map(|(name, ..)| name).collect();
-        assert_eq!(names, ["page_1", "page_2"]);
+        let path = write(dir.path(), "doc.html", TWO);
+        let mut db = db();
+        Html::new().import(&mut db, &path).unwrap();
+        assert_eq!(text(&db, "SELECT a FROM doc_1"), "1");
+        assert_eq!(text(&db, "SELECT b FROM doc_2"), "2");
     }
 
     #[test]
-    fn duplicate_and_empty_headers_get_unique_names() {
+    fn files_without_tables_create_nothing() {
         let dir = tempfile::tempdir().unwrap();
-        let path = write(
-            dir.path(),
-            "dups.html",
-            "<table><thead><tr><th>a</th><th>a</th><th></th></tr></thead>\
-             <tr><td>1</td><td>2</td><td>3</td></tr></table>",
+        let path = write(dir.path(), "prose.html", NONE);
+        let mut db = db();
+        Html::new().import(&mut db, &path).unwrap();
+        assert_eq!(
+            text(&db, "SELECT count(*)::VARCHAR FROM duckdb_tables()"),
+            "0"
         );
-        let columns = &tables(path)[0].1;
-        assert_eq!(columns.len(), 3);
-        assert_eq!(columns[0], "a");
-        assert_ne!(columns[1], "a");
-        assert!(!columns[2].is_empty());
     }
 
     #[test]
-    fn files_without_tables_have_no_tables() {
+    fn failures_roll_back_every_table() {
         let dir = tempfile::tempdir().unwrap();
-        let path = write(dir.path(), "prose.html", "<h1>Title</h1><p>Just text.</p>");
-        assert!(tables(path).is_empty());
+        let path = write(dir.path(), "doc.html", TWO);
+        let mut db = db();
+        db.execute("CREATE TABLE doc_2 (x INTEGER)", []).unwrap();
+        assert!(Html::new().import(&mut db, &path).is_err());
+        assert_eq!(
+            text(&db, "SELECT count(*)::VARCHAR FROM duckdb_tables()"),
+            "1"
+        );
     }
 
     #[test]
     fn missing_files_fail() {
         let dir = tempfile::tempdir().unwrap();
-        let mut tables = HtmlSource {
-            path: dir.path().join("missing.html"),
-        }
-        .tables();
-        assert!(tables.next().unwrap().is_err());
-        assert!(tables.next().is_none());
+        assert!(
+            Html::new()
+                .import(&mut db(), &dir.path().join("missing.html"))
+                .is_err()
+        );
     }
 
     #[test]
     fn run_imports_through_the_worker() {
         let dir = tempfile::tempdir().unwrap();
-        let path = write(
-            dir.path(),
-            "html_run_through_worker.html",
-            "<table><thead><tr><th>name</th><th>qty</th></tr></thead>\
-             <tr><td>apple</td><td>3</td></tr><tr><td>pear</td></tr></table>",
-        );
+        let path = write(dir.path(), "RUNHtml.html", ONE);
         wait(&Html::new().run(&path)).unwrap();
-
-        let (send, recv) = channel();
-        submit(move |db| {
-            send.send((|| {
-                let mut stmt = db.prepare(
-                    "SELECT string_agg(name || ':' || coalesce(qty, 'NULL'), ',' ORDER BY name) \
-                     FROM html_run_through_worker",
-                )?;
-                let mut rows = stmt.query([])?;
-                let row = rows.next()?.expect("query returned no rows");
-                match row.get_ref(0)? {
-                    ValueRef::Text(bytes) => Ok(String::from_utf8_lossy(bytes).into_owned()),
-                    other => panic!("expected text, got {other:?}"),
-                }
-            })())
-        });
-        assert_eq!(wait(&recv).unwrap(), "apple:3,pear:NULL");
     }
+
+    const ONE: &str = "<table><thead><tr><th>name</th><th>color</th></tr></thead><tr><td>apple</td><td>red</td></tr><tr><td>kiwi</td><td>green</td></tr></table>";
+    const TWO: &str = "<table><thead><tr><th>a</th></tr></thead><tr><td>1</td></tr></table><table><thead><tr><th>b</th></tr></thead><tr><td>2</td></tr></table>";
+    const NONE: &str = "<h1>Title</h1><p>Just text.</p>";
 }

@@ -1,7 +1,7 @@
-mod appender;
 mod config;
 mod data_type;
 mod database;
+mod functions;
 mod query;
 mod row;
 mod rows;
@@ -9,7 +9,6 @@ mod statement;
 mod value;
 mod value_ref;
 
-pub use appender::Appender;
 pub use config::DatabaseConfig;
 pub use data_type::Type;
 pub use database::Database;

@@ -1,8 +1,9 @@
-mod appender;
+mod arrow;
 mod avro;
 mod compression;
 mod csv;
 mod excel;
+mod fwf;
 mod html;
 mod json;
 mod logfmt;
@@ -10,10 +11,12 @@ mod markdown;
 mod parquet;
 mod sqlite;
 
+pub use arrow::Arrow;
 pub use avro::Avro;
 pub use compression::Compression;
 pub use csv::{Csv, NewLine};
 pub use excel::Excel;
+pub use fwf::Fwf;
 pub use html::Html;
 pub use json::{Json, JsonFormat};
 pub use logfmt::Logfmt;

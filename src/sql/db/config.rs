@@ -1,6 +1,9 @@
 use duckdb::Connection;
 
-use crate::{AppResult, sql::db::Database};
+use crate::{
+    AppResult,
+    sql::db::{Database, functions},
+};
 
 #[derive(Debug, Clone, Default)]
 pub struct DatabaseConfig {
@@ -14,9 +17,9 @@ impl DatabaseConfig {
     }
 
     pub fn open_in_memory(self) -> AppResult<Database> {
-        Ok(Database {
-            conn: Connection::open_in_memory_with_flags(self.to_duckdb()?)?,
-        })
+        let conn = Connection::open_in_memory_with_flags(self.to_duckdb()?)?;
+        functions::register(&conn)?;
+        Ok(Database { conn })
     }
 
     fn to_duckdb(&self) -> AppResult<duckdb::Config> {
