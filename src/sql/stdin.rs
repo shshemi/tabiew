@@ -1,35 +1,49 @@
 use std::{
     fs::File,
     io::{IsTerminal, Read},
-    path::{Path, PathBuf},
-    sync::OnceLock,
+    path::PathBuf,
+    sync::{Mutex, OnceLock},
 };
 
 use anyhow::anyhow;
+use tempfile::TempDir;
 
 use crate::AppResult;
 
-pub fn stdin_path() -> AppResult<&'static Path> {
-    static PATH: OnceLock<Result<PathBuf, String>> = OnceLock::new();
-    match PATH.get_or_init(|| capture().map_err(|err| err.to_string())) {
-        Ok(path) => Ok(path),
+static TEMP: OnceLock<Mutex<Result<TempDir, String>>> = OnceLock::new();
+
+pub fn temp_path() -> AppResult<PathBuf> {
+    let temp = TEMP.get_or_init(|| Mutex::new(capture().map_err(|err| err.to_string())));
+    let guard = temp.lock().map_err(|_| anyhow!("stdin lock is poisoned"))?;
+    match guard.as_ref() {
+        Ok(dir) => Ok(dir.path().join("tabiew-stdin")),
         Err(err) => Err(anyhow!("{err}")),
     }
 }
 
-fn capture() -> AppResult<PathBuf> {
+pub fn clean_up() {
+    if let Some(temp) = TEMP.get()
+        && let Ok(mut guard) = temp.lock()
+    {
+        *guard = Err("stdin was removed".to_owned());
+    }
+}
+
+fn capture() -> AppResult<TempDir> {
     let stdin = std::io::stdin();
     if stdin.is_terminal() {
         return Err(anyhow!("stdin is a terminal"));
     }
-    let dir = tempfile::Builder::new().prefix("tabiew-").tempdir()?.keep();
-    spool(stdin.lock(), &dir)
+    spool(stdin.lock())
 }
 
-fn spool(mut reader: impl Read, dir: &Path) -> AppResult<PathBuf> {
-    let path = dir.join("tabiew-stdin");
-    std::io::copy(&mut reader, &mut File::create(&path)?)?;
-    Ok(path)
+fn spool(mut reader: impl Read) -> AppResult<TempDir> {
+    let dir = tempfile::Builder::new().prefix("tabiew-").tempdir()?;
+    std::io::copy(
+        &mut reader,
+        &mut File::create(dir.path().join("tabiew-stdin"))?,
+    )?;
+    Ok(dir)
 }
 
 #[cfg(test)]
@@ -59,27 +73,38 @@ mod tests {
 
     #[test]
     fn spool_copies_every_byte() {
-        let dir = tempfile::tempdir().unwrap();
         let bytes: Vec<u8> = (0..=255).cycle().take(100_000).collect();
-        let path = spool(Cursor::new(bytes.clone()), dir.path()).unwrap();
-        assert_eq!(path, dir.path().join("tabiew-stdin"));
-        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        let dir = spool(Cursor::new(bytes.clone())).unwrap();
+        assert_eq!(
+            std::fs::read(dir.path().join("tabiew-stdin")).unwrap(),
+            bytes
+        );
     }
 
     #[test]
     fn spool_accepts_empty_input() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = spool(Cursor::new(Vec::new()), dir.path()).unwrap();
-        assert_eq!(std::fs::read(&path).unwrap(), Vec::<u8>::new());
+        let dir = spool(Cursor::new(Vec::new())).unwrap();
+        assert_eq!(
+            std::fs::read(dir.path().join("tabiew-stdin")).unwrap(),
+            Vec::<u8>::new()
+        );
     }
 
     #[test]
     fn spooled_input_imports_as_tabiew_stdin() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = spool(Cursor::new(b"a,b\n1,x\n2,y\n".to_vec()), dir.path()).unwrap();
-        wait(&Csv::new().run(&path)).unwrap();
+        let dir = spool(Cursor::new(b"a,b\n1,x\n2,y\n".to_vec())).unwrap();
+        wait(&Csv::new().run(dir.path().join("tabiew-stdin"))).unwrap();
         let query = Query::new("SELECT * FROM \"tabiew-stdin\"").unwrap();
         let shape = wait(&shape::Fetcher::new(query).run()).unwrap();
         assert_eq!((shape.height(), shape.width()), (2, 2));
+    }
+
+    #[test]
+    fn dropping_the_spool_removes_the_file() {
+        let dir = spool(Cursor::new(b"x".to_vec())).unwrap();
+        let path = dir.path().join("tabiew-stdin");
+        assert!(path.exists());
+        drop(dir);
+        assert!(!path.exists());
     }
 }
