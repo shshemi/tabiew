@@ -15,3 +15,7 @@ pub fn config_path() -> AppResult<PathBuf> {
         .map(|path| path.join(".config").join("tabiew").join("config.toml"))
         .ok_or(anyhow!("Home dir not found"))
 }
+
+pub fn temp_dir_path() -> PathBuf {
+    std::env::temp_dir().join(format!("tabiew-{}", std::process::id()))
+}
