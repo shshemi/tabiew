@@ -2,7 +2,7 @@ use std::{
     collections::HashSet,
     error::Error,
     fs::File,
-    io::{BufRead, BufReader},
+    io::{BufRead, BufReader, Lines},
     sync::{Mutex, PoisonError},
 };
 
@@ -10,7 +10,6 @@ use duckdb::{
     core::{DataChunkHandle, Inserter, LogicalTypeHandle, LogicalTypeId},
     vtab::{BindInfo, InitInfo, TableFunctionInfo, VTab},
 };
-use fwf_rs::{Reader, ReaderError, RecordIter};
 
 use crate::misc::available_col_name::available_col_name;
 
@@ -26,7 +25,7 @@ pub struct BindData {
 
 pub struct InitData {
     columns: Vec<u64>,
-    records: Mutex<Option<RecordIter<File>>>,
+    lines: Mutex<Option<Lines<BufReader<File>>>>,
 }
 
 impl VTab for ReadFwf {
@@ -67,16 +66,11 @@ impl VTab for ReadFwf {
         }
 
         let names: Vec<String> = if header {
-            let reader = Reader::new(
-                File::open(&path)?,
-                widths.clone(),
-                separator_length,
-                flexible_width,
-                true,
-            )?;
-            let record = reader.header().ok_or("fixed width header is missing")?;
-            (0..widths.len())
-                .map(|idx| record.get(idx).unwrap_or_default().trim().to_owned())
+            let mut lines = BufReader::new(File::open(&path)?).lines();
+            let line = next_line(&mut lines)?.ok_or("fixed width header is missing")?;
+            split(&line, &widths, separator_length, flexible_width)?
+                .into_iter()
+                .map(|name| name.trim().to_owned())
                 .collect()
         } else {
             (1..=widths.len())
@@ -106,7 +100,7 @@ impl VTab for ReadFwf {
         init.set_max_threads(1);
         Ok(InitData {
             columns: init.get_column_indices(),
-            records: Mutex::new(None),
+            lines: Mutex::new(None),
         })
     }
 
@@ -116,37 +110,35 @@ impl VTab for ReadFwf {
     ) -> Result<(), Box<dyn Error>> {
         let bind = func.get_bind_data();
         let init = func.get_init_data();
-        let mut records = init.records.lock().unwrap_or_else(PoisonError::into_inner);
-        if records.is_none() {
-            *records = Some(
-                Reader::new(
-                    File::open(&bind.path)?,
-                    bind.widths.clone(),
-                    bind.separator_length,
-                    bind.flexible_width,
-                    bind.header,
-                )?
-                .records(),
-            );
+        let mut lines = init.lines.lock().unwrap_or_else(PoisonError::into_inner);
+        if lines.is_none() {
+            let mut opened = BufReader::new(File::open(&bind.path)?).lines();
+            if bind.header {
+                next_line(&mut opened)?;
+            }
+            *lines = Some(opened);
         }
-        let records = records.as_mut().ok_or("fixed width reader is not open")?;
+        let lines = lines.as_mut().ok_or("fixed width reader is not open")?;
 
         let capacity = unsafe { duckdb::ffi::duckdb_vector_size() } as usize;
         let mut rows = Vec::with_capacity(capacity);
         while rows.len() < capacity {
-            let record = match records.next() {
-                Some(Ok(record)) => record,
-                Some(Err(ReaderError::EmptyLine)) => continue,
-                Some(Err(err)) => return Err(err.into()),
-                None => break,
+            let Some(line) = next_line(lines)? else {
+                break;
             };
+            let fields = split(
+                &line,
+                &bind.widths,
+                bind.separator_length,
+                bind.flexible_width,
+            )?;
             let row: Vec<Option<String>> = init
                 .columns
                 .iter()
                 .map(|column| {
                     usize::try_from(*column)
                         .ok()
-                        .and_then(|column| record.get(column))
+                        .and_then(|column| fields.get(column))
                         .map(|value| value.trim().to_owned())
                 })
                 .collect();
@@ -188,6 +180,40 @@ impl VTab for ReadFwf {
             ("flexible_width".to_owned(), LogicalTypeId::Boolean.into()),
         ])
     }
+}
+
+fn next_line(lines: &mut Lines<BufReader<File>>) -> Result<Option<String>, std::io::Error> {
+    for line in lines {
+        let line = line?;
+        if !line.trim_end().is_empty() {
+            return Ok(Some(line));
+        }
+    }
+    Ok(None)
+}
+
+fn split<'a>(
+    line: &'a str,
+    widths: &[usize],
+    separator_length: usize,
+    flexible_width: bool,
+) -> Result<Vec<&'a str>, Box<dyn Error>> {
+    let mut fields = Vec::with_capacity(widths.len());
+    let mut start = 0;
+    for width in widths {
+        let rest = &line[start..];
+        let end = match rest.char_indices().nth(*width) {
+            Some((offset, _)) => start + offset,
+            None if flexible_width || rest.chars().count() == *width => line.len(),
+            None => return Err(format!("line {line:?} is shorter than the column widths").into()),
+        };
+        fields.push(&line[start..end]);
+        start = match line[end..].char_indices().nth(separator_length) {
+            Some((offset, _)) => end + offset,
+            None => line.len(),
+        };
+    }
+    Ok(fields)
 }
 
 fn infer_widths(path: &str) -> Result<Vec<usize>, Box<dyn Error>> {
@@ -325,16 +351,46 @@ mod tests {
     }
 
     #[test]
-    fn separators_past_the_end_of_a_line_do_not_crash() {
+    fn separators_past_the_end_of_a_line_leave_empty_fields() {
         let dir = tempfile::tempdir().unwrap();
         let path = write(dir.path(), "short_sep.txt", "AB||12\nABx\n");
-        let result = texts(
-            &db(),
-            "SELECT column_1 || '|' || coalesce(column_2, 'NULL') \
-             FROM read_fwf(?, widths := [2, 2], separator_length := 2, header := false)",
-            &path,
+        assert_eq!(
+            texts(
+                &db(),
+                "SELECT column_1 || '|' || column_2 \
+                 FROM read_fwf(?, widths := [2, 2], separator_length := 2, header := false)",
+                &path,
+            ),
+            Ok(vec!["AB|12".to_owned(), "AB|".to_owned()])
         );
-        assert!(result.is_err());
+    }
+
+    #[test]
+    fn widths_count_characters_not_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = write(dir.path(), "unicode.txt", "név  ár\nÅse  9é\nbo   12\n");
+        assert_eq!(
+            texts(&db(), "SELECT név || '|' || ár FROM read_fwf(?)", &path),
+            Ok(vec!["Åse|9é".to_owned(), "bo|12".to_owned()])
+        );
+    }
+
+    #[test]
+    fn header_is_the_first_non_blank_line() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = write(
+            dir.path(),
+            "blank_head.txt",
+            "\n   \nAB 12\nCD 34\n",
+        );
+        assert_eq!(
+            texts(
+                &db(),
+                "SELECT AB || ':' || \"12\" FROM read_fwf(?, widths := [2, 2])",
+                &path
+            ),
+            Ok(vec!["CD:34".to_owned()])
+        );
     }
 
     #[test]
