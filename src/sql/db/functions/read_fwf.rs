@@ -378,11 +378,7 @@ mod tests {
     #[test]
     fn header_is_the_first_non_blank_line() {
         let dir = tempfile::tempdir().unwrap();
-        let path = write(
-            dir.path(),
-            "blank_head.txt",
-            "\n   \nAB 12\nCD 34\n",
-        );
+        let path = write(dir.path(), "blank_head.txt", "\n   \nAB 12\nCD 34\n");
         assert_eq!(
             texts(
                 &db(),
