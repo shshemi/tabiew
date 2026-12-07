@@ -124,6 +124,51 @@ impl From<Type> for duckdb::types::Type {
 }
 
 impl Type {
+    pub fn to_sql(&self) -> AppResult<String> {
+        Ok(match self {
+            Type::Boolean => "BOOLEAN".to_owned(),
+            Type::TinyInt => "TINYINT".to_owned(),
+            Type::SmallInt => "SMALLINT".to_owned(),
+            Type::Int => "INTEGER".to_owned(),
+            Type::BigInt => "BIGINT".to_owned(),
+            Type::HugeInt => "HUGEINT".to_owned(),
+            Type::UHugeInt => "UHUGEINT".to_owned(),
+            Type::UTinyInt => "UTINYINT".to_owned(),
+            Type::USmallInt => "USMALLINT".to_owned(),
+            Type::UInt => "UINTEGER".to_owned(),
+            Type::UBigInt => "UBIGINT".to_owned(),
+            Type::Float => "FLOAT".to_owned(),
+            Type::Double => "DOUBLE".to_owned(),
+            Type::Decimal => "DECIMAL".to_owned(),
+            Type::Timestamp => "TIMESTAMP".to_owned(),
+            Type::Text => "VARCHAR".to_owned(),
+            Type::Blob => "BLOB".to_owned(),
+            Type::Geometry => "GEOMETRY".to_owned(),
+            Type::Date32 => "DATE".to_owned(),
+            Type::Time64 => "TIME".to_owned(),
+            Type::Interval => "INTERVAL".to_owned(),
+            Type::Variant => "VARIANT".to_owned(),
+            Type::List(item) => format!("{}[]", item.to_sql()?),
+            Type::Array(item, size) => format!("{}[{size}]", item.to_sql()?),
+            Type::Map(key, value) => format!("MAP({}, {})", key.to_sql()?, value.to_sql()?),
+            Type::Struct(fields) => {
+                let mut parts = Vec::with_capacity(fields.len());
+                for (name, ty) in fields {
+                    parts.push(format!(
+                        "\"{}\" {}",
+                        name.replace('"', "\"\""),
+                        ty.to_sql()?
+                    ));
+                }
+                format!("STRUCT({})", parts.join(", "))
+            }
+            Type::Null => return Err(anyhow!("cannot name the NULL type in sql")),
+            Type::Enum => return Err(anyhow!("cannot name an enum type without its values")),
+            Type::Union => return Err(anyhow!("cannot name a union type without its members")),
+            Type::Any => return Err(anyhow!("cannot name the ANY type in sql")),
+        })
+    }
+
     pub(super) fn from_column(
         logical: &duckdb::core::LogicalTypeHandle,
         arrow: &duckdb::arrow::datatypes::DataType,
@@ -209,5 +254,104 @@ impl Type {
             L::Unsupported => return Err(anyhow!("unsupported column type")),
             other => return Err(anyhow!("unknown column type {other:?}")),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sql::db::{DatabaseConfig, ValueRef};
+
+    fn typeof_cast(sql: &str) -> String {
+        let db = DatabaseConfig::default().open_in_memory().unwrap();
+        let mut stmt = db
+            .prepare(&format!("SELECT typeof(CAST(NULL AS {sql}))"))
+            .unwrap();
+        let mut rows = stmt.query([]).unwrap();
+        let row = rows.next().unwrap().unwrap();
+        match row.get_ref(0).unwrap() {
+            ValueRef::Text(bytes) => String::from_utf8_lossy(bytes).into_owned(),
+            other => panic!("expected text, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn to_sql_names_scalar_types() {
+        for (ty, expected) in [
+            (Type::Boolean, "BOOLEAN"),
+            (Type::TinyInt, "TINYINT"),
+            (Type::SmallInt, "SMALLINT"),
+            (Type::Int, "INTEGER"),
+            (Type::BigInt, "BIGINT"),
+            (Type::HugeInt, "HUGEINT"),
+            (Type::UHugeInt, "UHUGEINT"),
+            (Type::UTinyInt, "UTINYINT"),
+            (Type::USmallInt, "USMALLINT"),
+            (Type::UInt, "UINTEGER"),
+            (Type::UBigInt, "UBIGINT"),
+            (Type::Float, "FLOAT"),
+            (Type::Double, "DOUBLE"),
+            (Type::Decimal, "DECIMAL(18,3)"),
+            (Type::Timestamp, "TIMESTAMP"),
+            (Type::Text, "VARCHAR"),
+            (Type::Blob, "BLOB"),
+            (Type::Date32, "DATE"),
+            (Type::Time64, "TIME"),
+            (Type::Interval, "INTERVAL"),
+        ] {
+            assert_eq!(typeof_cast(&ty.to_sql().unwrap()), expected);
+        }
+    }
+
+    #[test]
+    fn to_sql_names_nested_types() {
+        assert_eq!(
+            Type::List(Box::new(Type::Int)).to_sql().unwrap(),
+            "INTEGER[]"
+        );
+        assert_eq!(
+            Type::Array(Box::new(Type::Text), 3).to_sql().unwrap(),
+            "VARCHAR[3]"
+        );
+        assert_eq!(
+            Type::Map(Box::new(Type::Text), Box::new(Type::BigInt))
+                .to_sql()
+                .unwrap(),
+            "MAP(VARCHAR, BIGINT)"
+        );
+        assert_eq!(
+            Type::Struct(vec![
+                ("a".to_owned(), Type::Int),
+                ("we\"ird".to_owned(), Type::Text)
+            ])
+            .to_sql()
+            .unwrap(),
+            "STRUCT(\"a\" INTEGER, \"we\"\"ird\" VARCHAR)"
+        );
+    }
+
+    #[test]
+    fn to_sql_nested_types_are_valid_casts() {
+        for (ty, expected) in [
+            (Type::List(Box::new(Type::Int)), "INTEGER[]"),
+            (Type::Array(Box::new(Type::Text), 3), "VARCHAR[3]"),
+            (
+                Type::Map(Box::new(Type::Text), Box::new(Type::BigInt)),
+                "MAP(VARCHAR, BIGINT)",
+            ),
+            (
+                Type::Struct(vec![("a".to_owned(), Type::Int)]),
+                "STRUCT(a INTEGER)",
+            ),
+        ] {
+            assert_eq!(typeof_cast(&ty.to_sql().unwrap()), expected);
+        }
+    }
+
+    #[test]
+    fn to_sql_rejects_types_without_a_name() {
+        for ty in [Type::Null, Type::Enum, Type::Union, Type::Any] {
+            assert!(ty.to_sql().is_err());
+        }
     }
 }
