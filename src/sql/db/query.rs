@@ -24,18 +24,6 @@ impl Query {
         })
     }
 
-    pub fn with_offset(self, offset: u64) -> Self {
-        Self {
-            sql: format!("SELECT * FROM ({}) OFFSET {offset}", self.sql),
-        }
-    }
-
-    pub fn with_limit(self, limit: u64) -> Self {
-        Self {
-            sql: format!("SELECT * FROM ({}) LIMIT {limit}", self.sql),
-        }
-    }
-
     pub fn as_str(&self) -> &str {
         &self.sql
     }
@@ -105,42 +93,6 @@ mod tests {
     fn semicolons_in_strings_and_comments_are_valid() {
         assert!(Query::new("SELECT ';DROP TABLE t;'").is_ok());
         assert!(Query::new("SELECT 1 /* ; DROP TABLE t; */").is_ok());
-    }
-
-    #[test]
-    fn limit_and_offset_wrap_the_query() {
-        let query = Query::new("SELECT * FROM t;").unwrap();
-        assert_eq!(
-            query.clone().with_limit(5).as_str(),
-            "SELECT * FROM (SELECT * FROM t) LIMIT 5"
-        );
-        assert_eq!(
-            query.clone().with_offset(3).as_str(),
-            "SELECT * FROM (SELECT * FROM t) OFFSET 3"
-        );
-        assert_eq!(
-            query.with_offset(3).with_limit(5).as_str(),
-            "SELECT * FROM (SELECT * FROM (SELECT * FROM t) OFFSET 3) LIMIT 5"
-        );
-    }
-
-    #[test]
-    fn limit_and_offset_select_rows() {
-        let db = DatabaseConfig::default().open_in_memory().unwrap();
-        let sql = Query::new("SELECT range FROM range(10)")
-            .unwrap()
-            .with_offset(3)
-            .with_limit(2);
-        let mut stmt = db.prepare(sql.as_str()).unwrap();
-        let mut rows = stmt.query([]).unwrap();
-        let mut values = Vec::new();
-        while let Some(row) = rows.next().unwrap() {
-            match row.get_ref(0).unwrap() {
-                ValueRef::BigInt(n) => values.push(n),
-                other => panic!("unexpected value: {other:?}"),
-            }
-        }
-        assert_eq!(values, [3, 4]);
     }
 
     #[test]

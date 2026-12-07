@@ -426,7 +426,7 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::*;
-    use crate::sql::{db::DatabaseConfig, ops::Next};
+    use crate::sql::{db::DatabaseConfig, ops::Next, queries::Slice};
 
     fn query(sql: &str) -> Query {
         Query::new(sql).unwrap()
@@ -629,9 +629,11 @@ mod tests {
     #[test]
     fn columns_and_rows_combine() {
         let pool = Fetcher::new(
-            query("SELECT range AS a, range * 10 AS b FROM range(5)")
+            Slice::new()
                 .with_offset(2)
-                .with_limit(2),
+                .with_limit(2)
+                .build(&query("SELECT range AS a, range * 10 AS b FROM range(5)"))
+                .unwrap(),
         )
         .with_columns(1..2)
         .slice(&db())
@@ -688,9 +690,13 @@ mod tests {
     #[test]
     fn slices_keep_absolute_positions() {
         let slices = Fetcher::new(
-            query("SELECT range AS a, range * 10 AS b, 0 AS c FROM range(10)")
+            Slice::new()
                 .with_offset(3)
-                .with_limit(2),
+                .with_limit(2)
+                .build(&query(
+                    "SELECT range AS a, range * 10 AS b, 0 AS c FROM range(10)",
+                ))
+                .unwrap(),
         )
         .with_columns(0..2)
         .with_stream_size(NonZeroUsize::new(3).unwrap())
