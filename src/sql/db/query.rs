@@ -15,10 +15,7 @@ pub struct Query {
 impl Query {
     pub fn new(sql: impl Into<String>) -> AppResult<Self> {
         let sql = sql.into();
-        let db = validator()
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        validate(&db, &sql)?;
+        validate(&sql)?;
         Ok(Self {
             sql: sql.trim().trim_end_matches(';').trim_end().to_owned(),
         })
@@ -29,12 +26,12 @@ impl Query {
     }
 }
 
-fn validator() -> &'static Mutex<Database> {
+fn validate(sql: &str) -> AppResult<()> {
     static VALIDATOR: OnceLock<Mutex<Database>> = OnceLock::new();
-    VALIDATOR.get_or_init(|| Mutex::new(DatabaseConfig::default().open_in_memory().unwrap()))
-}
-
-fn validate(db: &Database, sql: &str) -> AppResult<()> {
+    let db = VALIDATOR
+        .get_or_init(|| Mutex::new(DatabaseConfig::default().open_in_memory().unwrap()))
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let mut stmt = db.prepare(
         "SELECT j->>'error_message', json_array_length(j->'statements') \
          FROM (SELECT json_serialize_sql(?)::JSON AS j)",
@@ -132,9 +129,6 @@ mod tests {
 
     #[test]
     fn validation_does_not_execute() {
-        let db = DatabaseConfig::default().open_in_memory().unwrap();
-        db.execute("CREATE TABLE t (a INTEGER)", []).unwrap();
-        assert!(validate(&db, "SELECT * FROM t; DROP TABLE t").is_err());
-        db.execute("INSERT INTO t VALUES (1)", []).unwrap();
+        assert!(Query::new("SELECT error('executed')").is_ok());
     }
 }
