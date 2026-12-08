@@ -35,27 +35,27 @@ impl FuzzySearch {
         let pattern = quote_literal(&self.pattern.to_lowercase());
         Query::new(match self.similarity {
             Similarity::Jaccard => format!(
-                "SELECT * FROM ({sql}) \
+                "SELECT * FROM ({sql}\n) \
                  ORDER BY list_max(list_transform(string_split(concat_ws(chr(0), *COLUMNS(*)), chr(0)), \
                  lambda x: CASE WHEN lower(x) = '' OR {pattern} = '' THEN 0 ELSE jaccard(lower(x), {pattern}) END)) DESC"
             ),
             Similarity::Jaro => format!(
-                "SELECT * FROM ({sql}) \
+                "SELECT * FROM ({sql}\n) \
                  ORDER BY list_max(list_transform(string_split(concat_ws(chr(0), *COLUMNS(*)), chr(0)), \
                  lambda x: jaro_similarity(lower(x), {pattern}))) DESC"
             ),
             Similarity::JaroWinkler => format!(
-                "SELECT * FROM ({sql}) \
+                "SELECT * FROM ({sql}\n) \
                  ORDER BY list_max(list_transform(string_split(concat_ws(chr(0), *COLUMNS(*)), chr(0)), \
                  lambda x: jaro_winkler_similarity(lower(x), {pattern}))) DESC"
             ),
             Similarity::Levenshtein => format!(
-                "SELECT * FROM ({sql}) \
+                "SELECT * FROM ({sql}\n) \
                  ORDER BY list_min(list_transform(string_split(concat_ws(chr(0), *COLUMNS(*)), chr(0)), \
                  lambda x: levenshtein(lower(x), {pattern}))) ASC"
             ),
             Similarity::DamerauLevenshtein => format!(
-                "SELECT * FROM ({sql}) \
+                "SELECT * FROM ({sql}\n) \
                  ORDER BY list_min(list_transform(string_split(concat_ws(chr(0), *COLUMNS(*)), chr(0)), \
                  lambda x: damerau_levenshtein(lower(x), {pattern}))) ASC"
             ),
@@ -122,7 +122,7 @@ mod tests {
         assert!(
             built
                 .as_str()
-                .starts_with("SELECT * FROM (SELECT 1 AS a) ORDER BY")
+                .starts_with("SELECT * FROM (SELECT 1 AS a\n) ORDER BY")
         );
     }
 

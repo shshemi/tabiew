@@ -26,11 +26,11 @@ impl Slice {
         let sql = query.as_str();
         Query::new(match (self.limit, self.offset) {
             (Some(limit), Some(offset)) => {
-                format!("SELECT * FROM ({sql}) LIMIT {limit} OFFSET {offset}")
+                format!("SELECT * FROM ({sql}\n) LIMIT {limit} OFFSET {offset}")
             }
-            (Some(limit), None) => format!("SELECT * FROM ({sql}) LIMIT {limit}"),
-            (None, Some(offset)) => format!("SELECT * FROM ({sql}) OFFSET {offset}"),
-            (None, None) => format!("SELECT * FROM ({sql})"),
+            (Some(limit), None) => format!("SELECT * FROM ({sql}\n) LIMIT {limit}"),
+            (None, Some(offset)) => format!("SELECT * FROM ({sql}\n) OFFSET {offset}"),
+            (None, None) => format!("SELECT * FROM ({sql}\n)"),
         })
     }
 }
@@ -66,15 +66,15 @@ mod tests {
         let source = query("SELECT * FROM t;");
         assert_eq!(
             Slice::new().build(&source).unwrap().as_str(),
-            "SELECT * FROM (SELECT * FROM t)"
+            "SELECT * FROM (SELECT * FROM t\n)"
         );
         assert_eq!(
             Slice::new().with_limit(5).build(&source).unwrap().as_str(),
-            "SELECT * FROM (SELECT * FROM t) LIMIT 5"
+            "SELECT * FROM (SELECT * FROM t\n) LIMIT 5"
         );
         assert_eq!(
             Slice::new().with_offset(3).build(&source).unwrap().as_str(),
-            "SELECT * FROM (SELECT * FROM t) OFFSET 3"
+            "SELECT * FROM (SELECT * FROM t\n) OFFSET 3"
         );
         assert_eq!(
             Slice::new()
@@ -83,7 +83,7 @@ mod tests {
                 .build(&source)
                 .unwrap()
                 .as_str(),
-            "SELECT * FROM (SELECT * FROM t) LIMIT 5 OFFSET 3"
+            "SELECT * FROM (SELECT * FROM t\n) LIMIT 5 OFFSET 3"
         );
     }
 
@@ -114,6 +114,15 @@ mod tests {
             numbers(&db, &Slice::new().with_offset(20).build(&source).unwrap()),
             Vec::<i64>::new()
         );
+    }
+
+    #[test]
+    fn source_ending_in_a_line_comment_is_wrapped() {
+        let sliced = Slice::new()
+            .with_limit(1)
+            .build(&query("SELECT range FROM range(10) -- all of them"))
+            .unwrap();
+        assert_eq!(numbers(&db(), &sliced), [0]);
     }
 
     #[test]

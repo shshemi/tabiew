@@ -21,7 +21,7 @@ impl CastColumn {
     pub fn build(&self, query: &Query) -> AppResult<Query> {
         let column = quote_ident(&self.column);
         Query::new(format!(
-            "SELECT * REPLACE (TRY_CAST({column} AS {}) AS {column}) FROM ({})",
+            "SELECT * REPLACE (TRY_CAST({column} AS {}) AS {column}) FROM ({}\n)",
             self.target.to_sql()?,
             query.as_str()
         ))
@@ -65,7 +65,7 @@ mod tests {
                 .build(&query("SELECT 1 AS a"))
                 .unwrap()
                 .as_str(),
-            "SELECT * REPLACE (TRY_CAST(\"a\" AS BIGINT) AS \"a\") FROM (SELECT 1 AS a)"
+            "SELECT * REPLACE (TRY_CAST(\"a\" AS BIGINT) AS \"a\") FROM (SELECT 1 AS a\n)"
         );
     }
 
