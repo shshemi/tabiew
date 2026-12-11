@@ -7,6 +7,7 @@ use crate::{
     sql::{
         db::{Database, Query},
         ops::{
+            extensions::{self, Token},
             importers::Compression,
             reply::{Receiver, channel},
             util::utf8_path,
@@ -15,7 +16,7 @@ use crate::{
     },
 };
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct Json {
     array: Option<Value>,
     date_format: Option<Value>,
@@ -24,8 +25,13 @@ pub struct Json {
 }
 
 impl Json {
-    pub fn new() -> Self {
-        Self::default()
+    pub fn new(_token: Token<extensions::Json>) -> Self {
+        Self {
+            array: None,
+            date_format: None,
+            timestamp_format: None,
+            compression: None,
+        }
     }
 
     pub fn with_array(mut self, array: bool) -> Self {
@@ -94,7 +100,7 @@ mod tests {
     use super::*;
     use crate::sql::{
         db::{DatabaseConfig, ValueRef},
-        ops::Next,
+        ops::{Next, extensions::IsInstalled},
     };
 
     fn db() -> Database {
@@ -134,11 +140,17 @@ mod tests {
         }
     }
 
+    fn token() -> Token<extensions::Json> {
+        wait(&IsInstalled::new().run::<extensions::Json>())
+            .unwrap()
+            .expect("json is built in")
+    }
+
     #[test]
     fn export_writes_newline_delimited_by_default() {
         assert_eq!(
             export(
-                Json::new(),
+                Json::new(token()),
                 "SELECT * FROM (VALUES (1, 'x'), (2, NULL)) t(a, b)"
             )
             .unwrap(),
@@ -150,7 +162,7 @@ mod tests {
     fn export_writes_array() {
         assert_eq!(
             export(
-                Json::new().with_array(true),
+                Json::new(token()).with_array(true),
                 "SELECT * FROM (VALUES (1), (2)) t(a)"
             )
             .unwrap(),
@@ -160,7 +172,7 @@ mod tests {
 
     #[test]
     fn export_formats_dates_and_timestamps() {
-        let json = Json::new()
+        let json = Json::new(token())
             .with_date_format("%d/%m/%Y")
             .with_timestamp_format("%Y%m%d %H%M");
         assert_eq!(
@@ -176,7 +188,7 @@ mod tests {
     #[test]
     fn export_keeps_nested_values() {
         assert_eq!(
-            export(Json::new(), "SELECT [1, 2] AS l, {'k': 'v'} AS s").unwrap(),
+            export(Json::new(token()), "SELECT [1, 2] AS l, {'k': 'v'} AS s").unwrap(),
             "{\"l\":[1,2],\"s\":{\"k\":\"v\"}}\n"
         );
     }
@@ -186,7 +198,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("out.json.gz");
         let mut db = db();
-        Json::new()
+        Json::new(token())
             .with_compression(Compression::Gzip)
             .export(&mut db, &query("SELECT 'x' AS a"), &path)
             .unwrap();
@@ -199,7 +211,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("round.json");
         let mut db = db();
-        Json::new()
+        Json::new(token())
             .with_array(true)
             .export(
                 &mut db,
@@ -221,7 +233,7 @@ mod tests {
     fn export_to_missing_directory_fails() {
         let dir = tempfile::tempdir().unwrap();
         assert!(
-            Json::new()
+            Json::new(token())
                 .export(
                     &mut db(),
                     &query("SELECT 1 AS a"),
@@ -235,7 +247,7 @@ mod tests {
     fn run_exports_through_the_worker() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("out.json");
-        wait(&Json::new().run(query("SELECT 1 AS a"), &path)).unwrap();
+        wait(&Json::new(token()).run(query("SELECT 1 AS a"), &path)).unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "{\"a\":1}\n");
     }
 
@@ -243,7 +255,7 @@ mod tests {
     fn source_ending_in_a_line_comment_is_wrapped() {
         assert_eq!(
             export(
-                Json::new(),
+                Json::new(token()),
                 "SELECT * FROM (VALUES (1, 'x')) t(a, b) -- one row"
             )
             .unwrap(),
