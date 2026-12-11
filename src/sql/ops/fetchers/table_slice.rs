@@ -36,6 +36,7 @@ impl TableSlice {
         let fp_prec = config().fp_precision();
         let start = self.buf.len();
         match value {
+            ValueRef::Null => {}
             ValueRef::Text(s) => {
                 push_untabbed(&mut self.buf, first_line(&String::from_utf8_lossy(s)))
             }
@@ -58,7 +59,6 @@ impl TableSlice {
                 let _ = write!(self.buf, "{{{} entries}}", arr.value_length(idx));
             }
             ValueRef::Union(..) => push_owned(&mut self.buf, fp_prec, &to_owned(value), false),
-            ValueRef::Null => {}
             ValueRef::Boolean(b) => push_display(&mut self.buf, if b { "true" } else { "false" }),
             ValueRef::TinyInt(i) => push_int(&mut self.buf, i),
             ValueRef::SmallInt(i) => push_int(&mut self.buf, i),
