@@ -15,7 +15,7 @@ pub struct Query {
 impl Query {
     pub fn new(sql: &str) -> AppResult<Self> {
         Ok(Self {
-            sql: validate(sql)?,
+            sql: canonicalize(sql)?,
         })
     }
 
@@ -24,7 +24,7 @@ impl Query {
     }
 }
 
-fn validate(sql: &str) -> AppResult<String> {
+fn canonicalize(sql: &str) -> AppResult<String> {
     static VALIDATOR: OnceLock<Mutex<Database>> = OnceLock::new();
     let db = VALIDATOR
         .get_or_init(|| Mutex::new(DatabaseConfig::default().open_in_memory().unwrap()))
