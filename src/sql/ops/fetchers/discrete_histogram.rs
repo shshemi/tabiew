@@ -76,7 +76,7 @@ impl Fetcher {
         let sql = self.query.as_str();
         let column = quote_ident(&self.column);
         let mut stmt = db.prepare(&format!(
-            "SELECT {column}, COUNT(*) AS count FROM ({sql}) \
+            "SELECT {column}, COUNT(*) AS count FROM ({sql}\n) \
              GROUP BY {column} ORDER BY count DESC, {column} NULLS LAST"
         ))?;
         let mut rows = stmt.query([])?;
@@ -195,5 +195,19 @@ mod tests {
     fn run_returns_the_histogram_through_the_worker() {
         let histogram = wait(&Fetcher::new(query("SELECT 'x' AS s"), "s").run()).unwrap();
         assert_eq!(categories(histogram), [(Value::Text("x".into()), 1)]);
+    }
+
+    #[test]
+    fn source_ending_in_a_line_comment_is_wrapped() {
+        let histogram = Fetcher::new(
+            query("SELECT * FROM (VALUES (1), (2), (1)) v(n) -- three values"),
+            "n",
+        )
+        .fetch(&db())
+        .unwrap();
+        assert_eq!(
+            categories(histogram),
+            [(Value::Int(1), 2), (Value::Int(2), 1)]
+        );
     }
 }

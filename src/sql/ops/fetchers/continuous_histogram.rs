@@ -87,7 +87,7 @@ impl Fetcher {
         let column = quote_ident(&self.column);
         let mut stmt = db.prepare(&format!(
             "WITH \
-             v AS (SELECT {column}::DOUBLE AS v FROM ({sql}) WHERE isfinite({column}::DOUBLE)), \
+             v AS (SELECT {column}::DOUBLE AS v FROM ({sql}\n) WHERE isfinite({column}::DOUBLE)), \
              r AS (SELECT MIN(v) AS lo, MAX(v) AS hi FROM v) \
              SELECT lo, hi, \
              LEAST(FLOOR((v - lo) / CASE WHEN hi > lo THEN (hi - lo) / ? ELSE 1 END)::BIGINT, ?) AS idx, \
@@ -243,5 +243,20 @@ mod tests {
         let histogram =
             wait(&Fetcher::new(query("SELECT range AS n FROM range(4)"), "n", 2).run()).unwrap();
         assert_eq!(buckets(histogram), [(0.0, 1.5, 2), (1.5, 3.0, 2)]);
+    }
+
+    #[test]
+    fn source_ending_in_a_line_comment_is_wrapped() {
+        let histogram = Fetcher::new(
+            query("SELECT range AS n FROM range(10) -- ten numbers"),
+            "n",
+            3,
+        )
+        .fetch(&db())
+        .unwrap();
+        assert_eq!(
+            buckets(histogram),
+            [(0.0, 3.0, 3), (3.0, 6.0, 3), (6.0, 9.0, 4)]
+        );
     }
 }

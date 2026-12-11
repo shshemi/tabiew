@@ -60,7 +60,9 @@ impl Fetcher {
     fn fetch(&self, db: &Database) -> AppResult<MinMax> {
         let sql = self.query.as_str();
         let column = quote_ident(&self.column);
-        let mut stmt = db.prepare(&format!("SELECT MIN({column}), MAX({column}) FROM ({sql})"))?;
+        let mut stmt = db.prepare(&format!(
+            "SELECT MIN({column}), MAX({column}) FROM ({sql}\n)"
+        ))?;
         let mut rows = stmt.query([])?;
         let row = rows
             .next()?
@@ -212,5 +214,13 @@ mod tests {
         wait(&recv).unwrap();
         let min_max = wait(&Fetcher::new(query("SELECT * FROM min_max_run"), "n").run()).unwrap();
         assert_eq!(min_max.into_inners(), (Value::BigInt(0), Value::BigInt(3)));
+    }
+
+    #[test]
+    fn source_ending_in_a_line_comment_is_wrapped() {
+        let min_max = Fetcher::new(query("SELECT * FROM t -- all rows"), "n")
+            .fetch(&db())
+            .unwrap();
+        assert_eq!(min_max.into_inners(), (Value::Int(1), Value::Int(3)));
     }
 }

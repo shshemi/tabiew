@@ -69,7 +69,7 @@ impl Fetcher {
 
     fn fetch(&self, db: &Database) -> AppResult<Schema> {
         let sql = self.query.as_str();
-        let mut stmt = db.prepare(&format!("SELECT * FROM ({sql}) LIMIT 0"))?;
+        let mut stmt = db.prepare(&format!("SELECT * FROM ({sql}\n) LIMIT 0"))?;
         let rows = stmt.query([])?;
         let mut columns = Vec::with_capacity(rows.column_count());
         for (idx, name) in rows.column_names().into_iter().enumerate() {
@@ -227,5 +227,13 @@ mod tests {
     fn run_returns_the_schema_through_the_worker() {
         let schema = wait(&Fetcher::new(query("SELECT 1 AS a")).run()).unwrap();
         assert_eq!(schema.get(0), Some(("a", &Type::Int)));
+    }
+
+    #[test]
+    fn source_ending_in_a_line_comment_is_wrapped() {
+        let schema = Fetcher::new(query("SELECT 1 AS a, 'x' AS b -- two columns"))
+            .fetch(&db())
+            .unwrap();
+        assert_eq!(schema.names().collect::<Vec<_>>(), ["a", "b"]);
     }
 }

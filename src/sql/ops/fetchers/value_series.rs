@@ -103,7 +103,7 @@ impl Fetcher {
     }
 
     fn fetch(&self, db: &Database) -> AppResult<ValueSeries> {
-        let mut stmt = db.prepare(&format!("SELECT * FROM ({})", self.query.as_str()))?;
+        let mut stmt = db.prepare(&format!("SELECT * FROM ({}\n)", self.query.as_str()))?;
         let mut rows = stmt.query([])?;
         let names = rows.column_names();
         let mut series = ValueSeries::default();
@@ -301,5 +301,13 @@ mod tests {
             series.get(0),
             Some(&dict(&[("s", Value::Text("hello".into()))]))
         );
+    }
+
+    #[test]
+    fn source_ending_in_a_line_comment_is_wrapped() {
+        let series = Fetcher::new(query("SELECT range AS n FROM range(3) -- three rows"))
+            .fetch(&db())
+            .unwrap();
+        assert_eq!(series.len(), 3);
     }
 }

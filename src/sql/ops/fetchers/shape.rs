@@ -56,7 +56,7 @@ impl Fetcher {
     }
 
     fn height(&self, db: &Database, sql: &str) -> AppResult<usize> {
-        let mut stmt = db.prepare(&format!("SELECT COUNT(*) FROM ({sql})"))?;
+        let mut stmt = db.prepare(&format!("SELECT COUNT(*) FROM ({sql}\n)"))?;
         let mut rows = stmt.query([])?;
         let row = rows
             .next()?
@@ -68,7 +68,7 @@ impl Fetcher {
     }
 
     fn width(&self, db: &Database, sql: &str) -> AppResult<usize> {
-        let mut stmt = db.prepare(&format!("SELECT * FROM ({sql}) LIMIT 0"))?;
+        let mut stmt = db.prepare(&format!("SELECT * FROM ({sql}\n) LIMIT 0"))?;
         let rows = stmt.query([])?;
         Ok(rows.column_count())
     }
@@ -150,5 +150,13 @@ mod tests {
         let shape = wait(&Fetcher::new(query("SELECT * FROM range(5)")).run()).unwrap();
         assert_eq!(shape.height(), 5);
         assert_eq!(shape.width(), 1);
+    }
+
+    #[test]
+    fn source_ending_in_a_line_comment_is_wrapped() {
+        let shape = Fetcher::new(query("SELECT range AS a FROM range(3) -- three rows"))
+            .fetch(&db())
+            .unwrap();
+        assert_eq!((shape.height(), shape.width()), (3, 1));
     }
 }

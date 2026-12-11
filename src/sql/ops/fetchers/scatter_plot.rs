@@ -89,7 +89,7 @@ impl Fetcher {
             Some(group) => {
                 let group = quote_ident(group);
                 let mut stmt = db.prepare(&format!(
-                    "SELECT {x}::DOUBLE, {y}::DOUBLE, {group} FROM ({sql}) \
+                    "SELECT {x}::DOUBLE, {y}::DOUBLE, {group} FROM ({sql}\n) \
                      WHERE isfinite({x}::DOUBLE) AND isfinite({y}::DOUBLE) \
                      ORDER BY {group} NULLS LAST"
                 ))?;
@@ -110,7 +110,7 @@ impl Fetcher {
             }
             None => {
                 let mut stmt = db.prepare(&format!(
-                    "SELECT {x}::DOUBLE, {y}::DOUBLE FROM ({sql}) \
+                    "SELECT {x}::DOUBLE, {y}::DOUBLE FROM ({sql}\n) \
                      WHERE isfinite({x}::DOUBLE) AND isfinite({y}::DOUBLE)"
                 ))?;
                 let mut rows = stmt.query([])?;
@@ -270,6 +270,18 @@ mod tests {
     #[test]
     fn run_returns_the_plot_through_the_worker() {
         let plot = wait(&Fetcher::new(query("SELECT 1 AS x, 2 AS y"), "x", "y").run()).unwrap();
+        assert_eq!(plot.groups()[0].points(), [(1.0, 2.0)]);
+    }
+
+    #[test]
+    fn source_ending_in_a_line_comment_is_wrapped() {
+        let source = "SELECT * FROM (VALUES (1, 2, 'a')) v(x, y, g) -- one point";
+        let plot = Fetcher::new(query(source), "x", "y").fetch(&db()).unwrap();
+        assert_eq!(plot.groups()[0].points(), [(1.0, 2.0)]);
+        let plot = Fetcher::new(query(source), "x", "y")
+            .with_group("g")
+            .fetch(&db())
+            .unwrap();
         assert_eq!(plot.groups()[0].points(), [(1.0, 2.0)]);
     }
 }

@@ -143,7 +143,7 @@ impl Fetcher {
     fn fetch(&self, db: &Database) -> AppResult<Summary> {
         let mut stmt = db.prepare(&format!(
             "SELECT column_name, column_type, min, max, approx_unique, avg, std, q25, q50, q75, \
-             count, null_percentage FROM (SUMMARIZE ({}))",
+             count, null_percentage FROM (SUMMARIZE ({}\n))",
             self.query.as_str()
         ))?;
         let mut rows = stmt.query([])?;
@@ -319,5 +319,16 @@ mod tests {
         wait(&recv).unwrap();
         let summary = wait(&Fetcher::new(query("SELECT * FROM summary_run")).run()).unwrap();
         assert_eq!(summary.find("n").unwrap().count(), 4);
+    }
+
+    #[test]
+    fn source_ending_in_a_line_comment_is_wrapped() {
+        let summary = Fetcher::new(query("SELECT n FROM t -- numbers only"))
+            .fetch(&db())
+            .unwrap();
+        assert_eq!(
+            summary.iter().map(ColumnSummary::name).collect::<Vec<_>>(),
+            ["n"]
+        );
     }
 }
