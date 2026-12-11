@@ -24,7 +24,7 @@ impl Slice {
 
     pub fn build(&self, query: &Query) -> AppResult<Query> {
         let sql = query.as_str();
-        Query::new(match (self.limit, self.offset) {
+        Query::new(&match (self.limit, self.offset) {
             (Some(limit), Some(offset)) => {
                 format!("SELECT * FROM ({sql}) LIMIT {limit} OFFSET {offset}")
             }

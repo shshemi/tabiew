@@ -18,7 +18,7 @@ impl Select {
     pub fn build(&self, query: &Query) -> AppResult<Query> {
         match self.columns.trim() {
             "" => Err(anyhow!("selected columns are empty")),
-            columns => Query::new(format!("FROM ({}) SELECT {columns}", query.as_str())),
+            columns => Query::new(&format!("FROM ({}) SELECT {columns}", query.as_str())),
         }
     }
 }

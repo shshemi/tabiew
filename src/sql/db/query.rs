@@ -13,9 +13,9 @@ pub struct Query {
 }
 
 impl Query {
-    pub fn new(sql: impl Into<String>) -> AppResult<Self> {
+    pub fn new(sql: &str) -> AppResult<Self> {
         Ok(Self {
-            sql: validate(&sql.into())?,
+            sql: validate(sql)?,
         })
     }
 
@@ -524,7 +524,7 @@ mod tests {
         let mut query = Query::new("SELECT 1 AS a").unwrap();
         for _ in 0..300 {
             let wrapped = format!("SELECT * FROM ({})", query.as_str());
-            query = Query::new(wrapped.clone()).unwrap();
+            query = Query::new(&wrapped).unwrap();
             assert_eq!(query.as_str(), wrapped);
         }
         assert_eq!(

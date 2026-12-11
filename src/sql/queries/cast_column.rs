@@ -20,7 +20,7 @@ impl CastColumn {
 
     pub fn build(&self, query: &Query) -> AppResult<Query> {
         let column = quote_ident(&self.column);
-        Query::new(format!(
+        Query::new(&format!(
             "SELECT * REPLACE (TRY_CAST({column} AS {}) AS {column}) FROM ({})",
             self.target.to_sql()?,
             query.as_str()

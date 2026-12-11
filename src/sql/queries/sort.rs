@@ -18,7 +18,7 @@ impl Sort {
     pub fn build(&self, query: &Query) -> AppResult<Query> {
         match self.order_by.trim() {
             "" => Err(anyhow!("sort order is empty")),
-            order_by => Query::new(format!(
+            order_by => Query::new(&format!(
                 "SELECT * FROM ({}) ORDER BY {order_by}",
                 query.as_str()
             )),

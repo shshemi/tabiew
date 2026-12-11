@@ -33,7 +33,7 @@ impl FuzzySearch {
     pub fn build(&self, query: &Query) -> AppResult<Query> {
         let sql = query.as_str();
         let pattern = quote_literal(&self.pattern.to_lowercase());
-        Query::new(match self.similarity {
+        Query::new(&match self.similarity {
             Similarity::Jaccard => format!(
                 "SELECT * FROM ({sql}) \
                  ORDER BY list_max(list_transform(string_split(concat_ws(chr(0), *COLUMNS(*)), chr(0)), \

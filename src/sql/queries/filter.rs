@@ -18,7 +18,7 @@ impl Filter {
     pub fn build(&self, query: &Query) -> AppResult<Query> {
         match self.condition.trim() {
             "" => Err(anyhow!("filter condition is empty")),
-            condition => Query::new(format!(
+            condition => Query::new(&format!(
                 "SELECT * FROM ({}) WHERE {condition}",
                 query.as_str()
             )),

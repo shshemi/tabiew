@@ -14,7 +14,7 @@ impl ExactSearch {
     }
 
     pub fn build(&self, query: &Query) -> AppResult<Query> {
-        Query::new(format!(
+        Query::new(&format!(
             "SELECT * FROM ({}) WHERE contains(concat_ws(chr(0), *COLUMNS(*)), {})",
             query.as_str(),
             quote_literal(&self.pattern)
