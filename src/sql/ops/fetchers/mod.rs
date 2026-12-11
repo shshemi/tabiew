@@ -1,3 +1,4 @@
+pub mod auto_complete;
 pub mod continuous_histogram;
 pub mod db_schema;
 pub mod discrete_histogram;
