@@ -101,7 +101,6 @@ mod tests {
         ops::extensions::{Excel, SqliteScanner},
     };
 
-    /// A fresh directory under the system temp dir, removed on drop.
     struct TempDir(PathBuf);
 
     impl TempDir {
@@ -147,13 +146,10 @@ mod tests {
         }
     }
 
-    /// A fresh in-memory database with the default config.
     fn db() -> Database {
         DatabaseConfig::default().open_in_memory().unwrap()
     }
 
-    /// A fresh database whose extension directory is an empty temp dir,
-    /// so only statically linked extensions count as installed.
     fn db_with_empty_extension_dir() -> (Database, TempDir) {
         let dir = TempDir::new();
         let db = db();
@@ -168,7 +164,6 @@ mod tests {
         (db, dir)
     }
 
-    /// Whether DuckDB reports the extension as installed in this database.
     fn installed(db: &Database, name: &str) -> bool {
         let mut stmt = db
             .prepare("SELECT installed FROM duckdb_extensions() WHERE extension_name = ?")

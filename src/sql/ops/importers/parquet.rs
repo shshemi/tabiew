@@ -247,7 +247,6 @@ mod tests {
         DatabaseConfig::default().open_in_memory().unwrap()
     }
 
-    /// Writes `n` rows (n BIGINT, s VARCHAR) to a parquet file using DuckDB itself.
     fn write_parquet(dir: &Path, name: &str, n: usize) -> PathBuf {
         let path = dir.join(name);
         db().execute(
@@ -261,7 +260,6 @@ mod tests {
         path
     }
 
-    /// The first column of the first row, as text.
     fn text(db: &Database, sql: &str) -> String {
         let mut stmt = db.prepare(sql).unwrap();
         let mut rows = stmt.query([]).unwrap();
@@ -285,7 +283,6 @@ mod tests {
         }
     }
 
-    /// parquet is statically linked, so the check always yields a token.
     fn token() -> Token<extensions::Parquet> {
         wait(&IsInstalled::new().run::<extensions::Parquet>())
             .unwrap()

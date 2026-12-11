@@ -152,7 +152,6 @@ mod tests {
         DatabaseConfig::default().open_in_memory().unwrap()
     }
 
-    /// Writes `n` rows (n BIGINT, s VARCHAR) to sheet `data` of an xlsx file using DuckDB itself.
     fn write_xlsx(dir: &Path, name: &str, n: usize) -> PathBuf {
         let path = dir.join(name);
         let db = db();
@@ -169,7 +168,6 @@ mod tests {
         path
     }
 
-    /// The first column of the first row, as text.
     fn text(db: &Database, sql: &str) -> String {
         let mut stmt = db.prepare(sql).unwrap();
         let mut rows = stmt.query([]).unwrap();
@@ -193,7 +191,6 @@ mod tests {
         }
     }
 
-    /// Checks for the excel extension, installing it first if it is missing.
     fn token() -> Token<extensions::Excel> {
         if let Some(token) = wait(&IsInstalled::new().run::<extensions::Excel>()).unwrap() {
             return token;

@@ -68,7 +68,6 @@ mod tests {
         },
     };
 
-    /// A fresh directory under the system temp dir, removed on drop.
     struct TempDir(PathBuf);
 
     impl TempDir {
@@ -94,13 +93,10 @@ mod tests {
         }
     }
 
-    /// A fresh in-memory database with the default config.
     fn db() -> Database {
         DatabaseConfig::default().open_in_memory().unwrap()
     }
 
-    /// A fresh database whose extension directory is an empty temp dir,
-    /// so only statically linked extensions count as installed.
     fn db_with_empty_extension_dir() -> (Database, TempDir) {
         let dir = TempDir::new();
         let db = db();
@@ -115,7 +111,6 @@ mod tests {
         (db, dir)
     }
 
-    /// Waits for the first value on a receiver, failing the test after 30 seconds.
     fn wait<T>(recv: &Receiver<T>) -> AppResult<T> {
         let deadline = Instant::now() + Duration::from_secs(30);
         loop {

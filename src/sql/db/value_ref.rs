@@ -3,7 +3,6 @@ use duckdb::{
     types::{Decimal, EnumType, ListType, TimeUnit},
 };
 
-/// A borrowed cell value; mirrors [`duckdb::types::ValueRef`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ValueRef<'a> {
     Null,

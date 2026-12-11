@@ -281,7 +281,6 @@ mod tests {
     use super::*;
     use crate::sql::db::{Database, DatabaseConfig, ValueRef};
 
-    /// A fresh in-memory database with the default config.
     fn db() -> Database {
         DatabaseConfig::default().open_in_memory().unwrap()
     }

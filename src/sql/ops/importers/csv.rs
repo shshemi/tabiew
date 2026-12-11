@@ -414,7 +414,6 @@ mod tests {
         path
     }
 
-    /// The first column of the first row, as text.
     fn text(db: &Database, sql: &str) -> String {
         let mut stmt = db.prepare(sql).unwrap();
         let mut rows = stmt.query([]).unwrap();

@@ -302,7 +302,6 @@ mod tests {
         path
     }
 
-    /// The first column of the first row, as text.
     fn text(db: &Database, sql: &str) -> String {
         let mut stmt = db.prepare(sql).unwrap();
         let mut rows = stmt.query([]).unwrap();
@@ -326,7 +325,6 @@ mod tests {
         }
     }
 
-    /// json is statically linked, so the check always yields a token.
     fn token() -> Token<extensions::Json> {
         wait(&IsInstalled::new().run::<extensions::Json>())
             .unwrap()
