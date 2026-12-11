@@ -7,6 +7,7 @@ use crate::{
     sql::{
         db::{Database, Query},
         ops::{
+            extensions::{self, Token},
             reply::{Receiver, channel},
             util::utf8_path,
         },
@@ -14,7 +15,7 @@ use crate::{
     },
 };
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct Parquet {
     compression: Option<Value>,
     compression_level: Option<Value>,
@@ -28,8 +29,18 @@ pub struct Parquet {
 }
 
 impl Parquet {
-    pub fn new() -> Self {
-        Self::default()
+    pub fn new(_token: Token<extensions::Parquet>) -> Self {
+        Self {
+            compression: None,
+            compression_level: None,
+            row_group_size: None,
+            row_group_size_bytes: None,
+            parquet_version: None,
+            dictionary_size_limit: None,
+            string_dictionary_page_size_limit: None,
+            write_bloom_filter: None,
+            bloom_filter_false_positive_ratio: None,
+        }
     }
 
     pub fn with_compression(mut self, compression: ParquetCompression) -> Self {
@@ -182,7 +193,7 @@ mod tests {
     use super::*;
     use crate::sql::{
         db::{DatabaseConfig, ValueRef},
-        ops::Next,
+        ops::{Next, extensions::IsInstalled},
     };
 
     fn db() -> Database {
@@ -215,12 +226,18 @@ mod tests {
         }
     }
 
+    fn token() -> Token<extensions::Parquet> {
+        wait(&IsInstalled::new().run::<extensions::Parquet>())
+            .unwrap()
+            .expect("parquet is built in")
+    }
+
     #[test]
     fn export_keeps_values_and_types() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("out.parquet");
         let mut db = db();
-        Parquet::new()
+        Parquet::new(token())
             .export(
                 &mut db,
                 &query(
@@ -254,7 +271,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("out.parquet");
         let mut db = db();
-        Parquet::new()
+        Parquet::new(token())
             .with_compression(ParquetCompression::Zstd)
             .with_compression_level(3)
             .export(&mut db, &query("SELECT 'x' AS a"), &path)
@@ -274,7 +291,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("out.parquet");
         let mut db = db();
-        Parquet::new()
+        Parquet::new(token())
             .with_row_group_size(2048)
             .export(&mut db, &query("SELECT * FROM range(10000)"), &path)
             .unwrap();
@@ -291,7 +308,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("out.parquet");
         let mut db = db();
-        Parquet::new()
+        Parquet::new(token())
             .with_compression(ParquetCompression::Lz4Raw)
             .with_row_group_size_bytes(1_000_000)
             .with_parquet_version(ParquetVersion::V2)
@@ -315,7 +332,7 @@ mod tests {
     fn export_to_missing_directory_fails() {
         let dir = tempfile::tempdir().unwrap();
         assert!(
-            Parquet::new()
+            Parquet::new(token())
                 .export(
                     &mut db(),
                     &query("SELECT 1 AS a"),
@@ -329,7 +346,7 @@ mod tests {
     fn run_exports_through_the_worker() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("out.parquet");
-        wait(&Parquet::new().run(query("SELECT 'x' AS a"), &path)).unwrap();
+        wait(&Parquet::new(token()).run(query("SELECT 'x' AS a"), &path)).unwrap();
         assert_eq!(read(&db(), "SELECT a FROM read_parquet(?)", &path), "x");
     }
 
@@ -338,7 +355,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("out.parquet");
         let mut db = db();
-        Parquet::new()
+        Parquet::new(token())
             .export(
                 &mut db,
                 &query("SELECT range AS n FROM range(3) -- three rows"),
