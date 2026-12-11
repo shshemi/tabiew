@@ -96,7 +96,7 @@ impl Parquet {
     fn export(&self, db: &mut Database, query: &Query, path: &Path) -> AppResult<()> {
         let path = utf8_path(path)?;
 
-        let mut sql = format!("COPY ({}) TO ? (FORMAT parquet", query.as_str());
+        let mut sql = format!("COPY ({}\n) TO ? (FORMAT parquet", query.as_str());
         let mut params = vec![Value::Text(path.to_owned())];
         for (option, value) in self.options() {
             sql.push_str(", ");
@@ -331,5 +331,23 @@ mod tests {
         let path = dir.path().join("out.parquet");
         wait(&Parquet::new().run(query("SELECT 'x' AS a"), &path)).unwrap();
         assert_eq!(read(&db(), "SELECT a FROM read_parquet(?)", &path), "x");
+    }
+
+    #[test]
+    fn source_ending_in_a_line_comment_is_wrapped() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("out.parquet");
+        let mut db = db();
+        Parquet::new()
+            .export(
+                &mut db,
+                &query("SELECT range AS n FROM range(3) -- three rows"),
+                &path,
+            )
+            .unwrap();
+        assert_eq!(
+            read(&db, "SELECT count(*)::VARCHAR FROM read_parquet(?)", &path),
+            "3"
+        );
     }
 }

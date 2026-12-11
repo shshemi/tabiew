@@ -59,7 +59,7 @@ impl Excel {
 
         db.prepare("LOAD excel")?.execute([])?;
 
-        let mut sql = format!("COPY ({}) TO ? (FORMAT xlsx", query.as_str());
+        let mut sql = format!("COPY ({}\n) TO ? (FORMAT xlsx", query.as_str());
         let mut params = vec![Value::Text(path.to_owned())];
         for (option, value) in self.options() {
             sql.push_str(", ");
@@ -220,5 +220,25 @@ mod tests {
         let path = dir.path().join("out.xlsx");
         wait(&Excel::new(token()).run(query("SELECT 'x' AS a"), &path)).unwrap();
         assert!(path.exists());
+    }
+
+    #[test]
+    #[ignore = "needs the excel extension, which may be downloaded"]
+    fn source_ending_in_a_line_comment_is_wrapped() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("out.xlsx");
+        let mut db = db();
+        Excel::new(token())
+            .with_header(true)
+            .export(
+                &mut db,
+                &query("SELECT * FROM (VALUES (1, 'a')) t(n, s) -- one row"),
+                &path,
+            )
+            .unwrap();
+        assert_eq!(
+            read(&db, "SELECT count(*)::VARCHAR FROM read_xlsx(?)", &path),
+            "1"
+        );
     }
 }

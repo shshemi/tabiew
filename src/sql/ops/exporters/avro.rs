@@ -52,7 +52,7 @@ impl Avro {
 
         db.prepare("LOAD avro")?.execute([])?;
 
-        let mut sql = format!("COPY ({}) TO ? (FORMAT avro", query.as_str());
+        let mut sql = format!("COPY ({}\n) TO ? (FORMAT avro", query.as_str());
         let mut params = vec![Value::Text(path.to_owned())];
         for (option, value) in self.options() {
             sql.push_str(", ");
@@ -199,5 +199,24 @@ mod tests {
         let path = dir.path().join("out.avro");
         wait(&Avro::new(token()).run(query("SELECT 'x' AS a"), &path)).unwrap();
         assert!(path.exists());
+    }
+
+    #[test]
+    #[ignore = "needs the avro extension, which may be downloaded"]
+    fn source_ending_in_a_line_comment_is_wrapped() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("out.avro");
+        let mut db = db();
+        Avro::new(token())
+            .export(
+                &mut db,
+                &query("SELECT * FROM (VALUES (1, 'a')) t(n, s) -- one row"),
+                &path,
+            )
+            .unwrap();
+        assert_eq!(
+            read(&db, "SELECT count(*)::VARCHAR FROM read_avro(?)", &path),
+            "1"
+        );
     }
 }

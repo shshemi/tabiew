@@ -107,7 +107,7 @@ impl Csv {
     fn export(&self, db: &mut Database, query: &Query, path: &Path) -> AppResult<()> {
         let path = utf8_path(path)?;
 
-        let mut sql = format!("COPY ({}) TO ? (FORMAT csv", query.as_str());
+        let mut sql = format!("COPY ({}\n) TO ? (FORMAT csv", query.as_str());
         let mut params = vec![Value::Text(path.to_owned())];
         for (option, value) in self.options() {
             sql.push_str(", ");
@@ -383,5 +383,17 @@ mod tests {
         let path = dir.path().join("out.csv");
         wait(&Csv::new().run(query("SELECT 1 AS a"), &path)).unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "a\n1\n");
+    }
+
+    #[test]
+    fn source_ending_in_a_line_comment_is_wrapped() {
+        assert_eq!(
+            export(
+                Csv::new(),
+                "SELECT * FROM (VALUES (1, 'x')) t(a, b) -- one row"
+            )
+            .unwrap(),
+            "a,b\n1,x\n"
+        );
     }
 }
