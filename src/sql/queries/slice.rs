@@ -26,11 +26,11 @@ impl Slice {
         let sql = query.as_str();
         Query::new(match (self.limit, self.offset) {
             (Some(limit), Some(offset)) => {
-                format!("SELECT * FROM ({sql}\n) LIMIT {limit} OFFSET {offset}")
+                format!("SELECT * FROM ({sql}) LIMIT {limit} OFFSET {offset}")
             }
-            (Some(limit), None) => format!("SELECT * FROM ({sql}\n) LIMIT {limit}"),
-            (None, Some(offset)) => format!("SELECT * FROM ({sql}\n) OFFSET {offset}"),
-            (None, None) => format!("SELECT * FROM ({sql}\n)"),
+            (Some(limit), None) => format!("SELECT * FROM ({sql}) LIMIT {limit}"),
+            (None, Some(offset)) => format!("SELECT * FROM ({sql}) OFFSET {offset}"),
+            (None, None) => format!("SELECT * FROM ({sql})"),
         })
     }
 }
@@ -66,15 +66,15 @@ mod tests {
         let source = query("SELECT * FROM t;");
         assert_eq!(
             Slice::new().build(&source).unwrap().as_str(),
-            "SELECT * FROM (SELECT * FROM t\n)"
+            "SELECT * FROM (SELECT * FROM t)"
         );
         assert_eq!(
             Slice::new().with_limit(5).build(&source).unwrap().as_str(),
-            "SELECT * FROM (SELECT * FROM t\n) LIMIT 5"
+            "SELECT * FROM (SELECT * FROM t) LIMIT 5"
         );
         assert_eq!(
             Slice::new().with_offset(3).build(&source).unwrap().as_str(),
-            "SELECT * FROM (SELECT * FROM t\n) OFFSET 3"
+            "SELECT * FROM (SELECT * FROM t) OFFSET 3"
         );
         assert_eq!(
             Slice::new()
@@ -83,7 +83,7 @@ mod tests {
                 .build(&source)
                 .unwrap()
                 .as_str(),
-            "SELECT * FROM (SELECT * FROM t\n) LIMIT 5 OFFSET 3"
+            "SELECT * FROM (SELECT * FROM t) LIMIT 5 OFFSET 3"
         );
     }
 

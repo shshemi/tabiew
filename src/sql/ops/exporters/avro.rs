@@ -52,7 +52,7 @@ impl Avro {
 
         db.prepare("LOAD avro")?.execute([])?;
 
-        let mut sql = format!("COPY ({}\n) TO ? (FORMAT avro", query.as_str());
+        let mut sql = format!("COPY ({}) TO ? (FORMAT avro", query.as_str());
         let mut params = vec![Value::Text(path.to_owned())];
         for (option, value) in self.options() {
             sql.push_str(", ");

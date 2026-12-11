@@ -59,7 +59,7 @@ impl Excel {
 
         db.prepare("LOAD excel")?.execute([])?;
 
-        let mut sql = format!("COPY ({}\n) TO ? (FORMAT xlsx", query.as_str());
+        let mut sql = format!("COPY ({}) TO ? (FORMAT xlsx", query.as_str());
         let mut params = vec![Value::Text(path.to_owned())];
         for (option, value) in self.options() {
             sql.push_str(", ");

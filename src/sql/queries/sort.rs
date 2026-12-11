@@ -19,7 +19,7 @@ impl Sort {
         match self.order_by.trim() {
             "" => Err(anyhow!("sort order is empty")),
             order_by => Query::new(format!(
-                "SELECT * FROM ({}\n) ORDER BY {order_by}",
+                "SELECT * FROM ({}) ORDER BY {order_by}",
                 query.as_str()
             )),
         }
@@ -64,7 +64,7 @@ mod tests {
                 .build(&query("SELECT 1 AS a"))
                 .unwrap()
                 .as_str(),
-            "SELECT * FROM (SELECT 1 AS a\n) ORDER BY a DESC"
+            "SELECT * FROM (SELECT 1 AS a) ORDER BY a DESC"
         );
     }
 

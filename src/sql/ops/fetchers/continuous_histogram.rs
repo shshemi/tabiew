@@ -87,7 +87,7 @@ impl Fetcher {
         let column = quote_ident(&self.column);
         let mut stmt = db.prepare(&format!(
             "WITH \
-             v AS (SELECT {column}::DOUBLE AS v FROM ({sql}\n) WHERE isfinite({column}::DOUBLE)), \
+             v AS (SELECT {column}::DOUBLE AS v FROM ({sql}) WHERE isfinite({column}::DOUBLE)), \
              r AS (SELECT MIN(v) AS lo, MAX(v) AS hi FROM v) \
              SELECT lo, hi, \
              LEAST(FLOOR((v - lo) / CASE WHEN hi > lo THEN (hi - lo) / ? ELSE 1 END)::BIGINT, ?) AS idx, \

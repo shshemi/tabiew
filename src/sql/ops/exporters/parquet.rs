@@ -96,7 +96,7 @@ impl Parquet {
     fn export(&self, db: &mut Database, query: &Query, path: &Path) -> AppResult<()> {
         let path = utf8_path(path)?;
 
-        let mut sql = format!("COPY ({}\n) TO ? (FORMAT parquet", query.as_str());
+        let mut sql = format!("COPY ({}) TO ? (FORMAT parquet", query.as_str());
         let mut params = vec![Value::Text(path.to_owned())];
         for (option, value) in self.options() {
             sql.push_str(", ");

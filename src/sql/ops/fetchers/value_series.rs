@@ -103,7 +103,7 @@ impl Fetcher {
     }
 
     fn fetch(&self, db: &Database) -> AppResult<ValueSeries> {
-        let mut stmt = db.prepare(&format!("SELECT * FROM ({}\n)", self.query.as_str()))?;
+        let mut stmt = db.prepare(&format!("SELECT * FROM ({})", self.query.as_str()))?;
         let mut rows = stmt.query([])?;
         let names = rows.column_names();
         let mut series = ValueSeries::default();

@@ -143,7 +143,7 @@ impl Fetcher {
     fn fetch(&self, db: &Database) -> AppResult<Summary> {
         let mut stmt = db.prepare(&format!(
             "SELECT column_name, column_type, min, max, approx_unique, avg, std, q25, q50, q75, \
-             count, null_percentage FROM (SUMMARIZE ({}\n))",
+             count, null_percentage FROM (SUMMARIZE ({}))",
             self.query.as_str()
         ))?;
         let mut rows = stmt.query([])?;

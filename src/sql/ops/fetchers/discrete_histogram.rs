@@ -76,7 +76,7 @@ impl Fetcher {
         let sql = self.query.as_str();
         let column = quote_ident(&self.column);
         let mut stmt = db.prepare(&format!(
-            "SELECT {column}, COUNT(*) AS count FROM ({sql}\n) \
+            "SELECT {column}, COUNT(*) AS count FROM ({sql}) \
              GROUP BY {column} ORDER BY count DESC, {column} NULLS LAST"
         ))?;
         let mut rows = stmt.query([])?;

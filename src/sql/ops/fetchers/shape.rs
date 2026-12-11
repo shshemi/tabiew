@@ -56,7 +56,7 @@ impl Fetcher {
     }
 
     fn height(&self, db: &Database, sql: &str) -> AppResult<usize> {
-        let mut stmt = db.prepare(&format!("SELECT COUNT(*) FROM ({sql}\n)"))?;
+        let mut stmt = db.prepare(&format!("SELECT COUNT(*) FROM ({sql})"))?;
         let mut rows = stmt.query([])?;
         let row = rows
             .next()?
@@ -68,7 +68,7 @@ impl Fetcher {
     }
 
     fn width(&self, db: &Database, sql: &str) -> AppResult<usize> {
-        let mut stmt = db.prepare(&format!("SELECT * FROM ({sql}\n) LIMIT 0"))?;
+        let mut stmt = db.prepare(&format!("SELECT * FROM ({sql}) LIMIT 0"))?;
         let rows = stmt.query([])?;
         Ok(rows.column_count())
     }

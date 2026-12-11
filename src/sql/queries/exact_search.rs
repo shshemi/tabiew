@@ -15,7 +15,7 @@ impl ExactSearch {
 
     pub fn build(&self, query: &Query) -> AppResult<Query> {
         Query::new(format!(
-            "SELECT * FROM ({}\n) WHERE contains(concat_ws(chr(0), *COLUMNS(*)), {})",
+            "SELECT * FROM ({}) WHERE contains(concat_ws(chr(0), *COLUMNS(*)), {})",
             query.as_str(),
             quote_literal(&self.pattern)
         ))
@@ -37,7 +37,7 @@ mod tests {
 
     fn numbers(db: &Database, query: &Query) -> Vec<i64> {
         let mut stmt = db
-            .prepare(&format!("SELECT n::BIGINT FROM ({}\n)", query.as_str()))
+            .prepare(&format!("SELECT n::BIGINT FROM ({})", query.as_str()))
             .unwrap();
         let mut rows = stmt.query([]).unwrap();
         let mut values = Vec::new();
@@ -70,7 +70,7 @@ mod tests {
                 .build(&query("SELECT 1 AS a"))
                 .unwrap()
                 .as_str(),
-            "SELECT * FROM (SELECT 1 AS a\n) WHERE contains(concat_ws(chr(0), *COLUMNS(*)), 'x')"
+            "SELECT * FROM (SELECT 1 AS a) WHERE contains(concat_ws(chr(0), UNPACK(COLUMNS(*))), 'x')"
         );
     }
 

@@ -19,7 +19,7 @@ impl Filter {
         match self.condition.trim() {
             "" => Err(anyhow!("filter condition is empty")),
             condition => Query::new(format!(
-                "SELECT * FROM ({}\n) WHERE ({condition}\n)",
+                "SELECT * FROM ({}) WHERE {condition}",
                 query.as_str()
             )),
         }
@@ -61,7 +61,7 @@ mod tests {
                 .build(&query("SELECT 1 AS a"))
                 .unwrap()
                 .as_str(),
-            "SELECT * FROM (SELECT 1 AS a\n) WHERE (a > 1\n)"
+            "SELECT * FROM (SELECT 1 AS a) WHERE (a > 1)"
         );
     }
 

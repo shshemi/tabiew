@@ -60,9 +60,7 @@ impl Fetcher {
     fn fetch(&self, db: &Database) -> AppResult<MinMax> {
         let sql = self.query.as_str();
         let column = quote_ident(&self.column);
-        let mut stmt = db.prepare(&format!(
-            "SELECT MIN({column}), MAX({column}) FROM ({sql}\n)"
-        ))?;
+        let mut stmt = db.prepare(&format!("SELECT MIN({column}), MAX({column}) FROM ({sql})"))?;
         let mut rows = stmt.query([])?;
         let row = rows
             .next()?

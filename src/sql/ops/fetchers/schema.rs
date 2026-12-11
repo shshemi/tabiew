@@ -69,7 +69,7 @@ impl Fetcher {
 
     fn fetch(&self, db: &Database) -> AppResult<Schema> {
         let sql = self.query.as_str();
-        let mut stmt = db.prepare(&format!("SELECT * FROM ({sql}\n) LIMIT 0"))?;
+        let mut stmt = db.prepare(&format!("SELECT * FROM ({sql}) LIMIT 0"))?;
         let rows = stmt.query([])?;
         let mut columns = Vec::with_capacity(rows.column_count());
         for (idx, name) in rows.column_names().into_iter().enumerate() {

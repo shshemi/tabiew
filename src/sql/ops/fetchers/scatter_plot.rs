@@ -89,7 +89,7 @@ impl Fetcher {
             Some(group) => {
                 let group = quote_ident(group);
                 let mut stmt = db.prepare(&format!(
-                    "SELECT {x}::DOUBLE, {y}::DOUBLE, {group} FROM ({sql}\n) \
+                    "SELECT {x}::DOUBLE, {y}::DOUBLE, {group} FROM ({sql}) \
                      WHERE isfinite({x}::DOUBLE) AND isfinite({y}::DOUBLE) \
                      ORDER BY {group} NULLS LAST"
                 ))?;
@@ -110,7 +110,7 @@ impl Fetcher {
             }
             None => {
                 let mut stmt = db.prepare(&format!(
-                    "SELECT {x}::DOUBLE, {y}::DOUBLE FROM ({sql}\n) \
+                    "SELECT {x}::DOUBLE, {y}::DOUBLE FROM ({sql}) \
                      WHERE isfinite({x}::DOUBLE) AND isfinite({y}::DOUBLE)"
                 ))?;
                 let mut rows = stmt.query([])?;
