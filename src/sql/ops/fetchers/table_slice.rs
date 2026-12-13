@@ -89,6 +89,10 @@ impl TableSlice {
         self.idx.insert(Position { row, col }, span).is_some()
     }
 
+    pub fn positions(&self) -> impl Iterator<Item = (usize, usize)> {
+        self.idx.keys().map(|position| (position.row, position.col))
+    }
+
     pub fn len(&self) -> usize {
         self.idx.len()
     }
@@ -585,6 +589,15 @@ mod tests {
         assert_eq!(pool.get(2, 0), Some("2"));
         assert_eq!(pool.get(2, 1), Some("20"));
         assert_eq!(pool.get(3, 0), None);
+    }
+
+    #[test]
+    fn positions_list_every_stored_cell() {
+        let pool = Fetcher::new(query("SELECT range AS n, range * 10 AS m FROM range(2)"))
+            .with_columns(1..2)
+            .slice(&db())
+            .unwrap();
+        assert_eq!(pool.positions().collect::<Vec<_>>(), vec![(0, 1), (1, 1)]);
     }
 
     #[test]
