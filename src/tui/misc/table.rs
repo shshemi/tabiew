@@ -53,6 +53,10 @@ impl Table {
         }
     }
 
+    pub fn query(&self) -> &Query {
+        &self.query
+    }
+
     pub fn shape(&mut self) -> Option<Fetch<Shape>> {
         self.shape.shape()
     }
