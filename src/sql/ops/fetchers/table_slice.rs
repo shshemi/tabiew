@@ -13,7 +13,7 @@ use crate::{
     AppResult,
     misc::config::config,
     sql::{
-        db::{Database, Query, ValueRef},
+        db::{Database, Query, Type, ValueRef},
         ops::reply::{Receiver, channel},
         worker::submit,
     },
@@ -423,12 +423,24 @@ impl Fetcher {
             }
             None => 0..rows.column_count(),
         };
+        let columns = columns
+            .map(|col| {
+                (
+                    col,
+                    rows.column_type(col).is_ok_and(|dtype| dtype == Type::Null),
+                )
+            })
+            .collect::<Vec<_>>();
         let mut slice = TableSlice::default();
         let mut emitted_atleast_once = false;
         let mut row_idx = first_row;
         while let Some(row) = rows.next()? {
-            for col in columns.clone() {
-                let value = row.get_ref(col)?;
+            for &(col, null) in &columns {
+                let value = if null {
+                    ValueRef::Null
+                } else {
+                    row.get_ref(col)?
+                };
                 slice.insert(row_idx, col, value);
                 if Some(slice.len()) == stream_size {
                     emit(std::mem::take(&mut slice));
@@ -622,6 +634,16 @@ mod tests {
     #[test]
     fn nulls_are_empty() {
         let pool = Fetcher::new(query("SELECT NULL::INTEGER AS a, 1 AS b"))
+            .slice(&db())
+            .unwrap();
+        assert_eq!(pool.len(), 2);
+        assert_eq!(pool.get(0, 0), Some(""));
+        assert_eq!(pool.get(0, 1), Some("1"));
+    }
+
+    #[test]
+    fn null_typed_columns_are_empty() {
+        let pool = Fetcher::new(query("SELECT NULL AS a, 1 AS b"))
             .slice(&db())
             .unwrap();
         assert_eq!(pool.len(), 2);
