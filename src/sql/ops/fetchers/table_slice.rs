@@ -359,6 +359,7 @@ fn list_len(list: ListType, idx: usize) -> i64 {
 #[derive(Debug, Clone)]
 pub struct Fetcher {
     query: Query,
+    rows: Option<Range<usize>>,
     columns: Option<Range<usize>>,
     stream_size: Option<NonZeroUsize>,
 }
@@ -367,9 +368,15 @@ impl Fetcher {
     pub fn new(query: Query) -> Self {
         Self {
             query,
+            rows: None,
             columns: None,
             stream_size: None,
         }
+    }
+
+    pub fn with_rows(mut self, rows: Range<usize>) -> Self {
+        self.rows = Some(rows);
+        self
     }
 
     pub fn with_columns(mut self, columns: Range<usize>) -> Self {
@@ -395,8 +402,20 @@ impl Fetcher {
 
     fn fetch(&self, db: &Database, mut emit: impl FnMut(TableSlice)) -> AppResult<()> {
         let stream_size = self.stream_size.map(NonZeroUsize::get);
-        let mut stmt = db.prepare(self.query.as_str())?;
-        let mut rows = stmt.query([])?;
+        let sql = self.query.as_str();
+        let (sql, params, first_row) = match &self.rows {
+            Some(rows) => (
+                format!("SELECT * FROM ({sql}) LIMIT ? OFFSET ?"),
+                vec![
+                    Value::UBigInt(u64::try_from(rows.len())?),
+                    Value::UBigInt(u64::try_from(rows.start)?),
+                ],
+                rows.start,
+            ),
+            None => (sql.to_owned(), Vec::new(), 0),
+        };
+        let mut stmt = db.prepare(&sql)?;
+        let mut rows = stmt.query(duckdb::params_from_iter(params))?;
         let columns = match &self.columns {
             Some(range) => {
                 let column_count = rows.column_count();
@@ -406,7 +425,7 @@ impl Fetcher {
         };
         let mut slice = TableSlice::default();
         let mut emitted_atleast_once = false;
-        let mut row_idx = 0;
+        let mut row_idx = first_row;
         while let Some(row) = rows.next()? {
             for col in columns.clone() {
                 let value = row.get_ref(col)?;
@@ -637,6 +656,57 @@ mod tests {
             .slice(&db())
             .unwrap();
         assert!(pool.is_empty());
+    }
+
+    #[test]
+    fn rows_keep_absolute_row_numbers() {
+        let pool = Fetcher::new(query("SELECT range AS a, range * 10 AS b FROM range(10)"))
+            .with_rows(3..5)
+            .slice(&db())
+            .unwrap();
+        assert_eq!(pool.len(), 4);
+        assert_eq!(pool.get(2, 0), None);
+        assert_eq!(pool.get(3, 0), Some("3"));
+        assert_eq!(pool.get(4, 1), Some("40"));
+        assert_eq!(pool.get(5, 0), None);
+    }
+
+    #[test]
+    fn rows_past_the_end_are_clamped() {
+        let pool = Fetcher::new(query("SELECT range AS a FROM range(3)"))
+            .with_rows(1..10)
+            .slice(&db())
+            .unwrap();
+        assert_eq!(pool.len(), 2);
+        assert_eq!(pool.get(2, 0), Some("2"));
+
+        let pool = Fetcher::new(query("SELECT range AS a FROM range(3)"))
+            .with_rows(5..10)
+            .slice(&db())
+            .unwrap();
+        assert!(pool.is_empty());
+    }
+
+    #[test]
+    fn rows_keep_the_source_order() {
+        let pool = Fetcher::new(query("SELECT range AS a FROM range(10) ORDER BY a DESC"))
+            .with_rows(3..5)
+            .slice(&db())
+            .unwrap();
+        assert_eq!(pool.get(3, 0), Some("6"));
+        assert_eq!(pool.get(4, 0), Some("5"));
+    }
+
+    #[test]
+    fn rows_and_columns_keep_absolute_positions() {
+        let pool = Fetcher::new(query("SELECT range AS a, range * 10 AS b FROM range(10)"))
+            .with_rows(3..5)
+            .with_columns(1..2)
+            .slice(&db())
+            .unwrap();
+        assert_eq!(pool.positions().collect::<Vec<_>>(), vec![(3, 1), (4, 1)]);
+        assert_eq!(pool.get(3, 1), Some("30"));
+        assert_eq!(pool.get(4, 1), Some("40"));
     }
 
     #[test]
