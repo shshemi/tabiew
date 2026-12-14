@@ -9,3 +9,4 @@ pub mod shape;
 pub mod summary;
 pub mod table_slice;
 pub mod value_series;
+pub mod widths;
