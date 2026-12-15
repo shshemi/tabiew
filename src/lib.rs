@@ -1,6 +1,8 @@
 /// User interface.
 pub mod tui;
 
+pub mod new_tui;
+
 /// SQL autocompletion logic.
 pub mod sql_completion;
 

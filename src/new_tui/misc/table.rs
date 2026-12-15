@@ -1,4 +1,3 @@
-use std::cell::RefCell;
 use std::collections::{HashSet, VecDeque};
 use std::ops::Range;
 
@@ -6,6 +5,7 @@ use anyhow::anyhow;
 
 use crate::{
     AppResult,
+    new_tui::misc::fragmented_table::FragmentedTable,
     sql::{
         Query,
         ops::{
@@ -16,7 +16,6 @@ use crate::{
             },
         },
     },
-    tui::misc::fragmented_table::FragmentedTable,
 };
 
 type Position = (usize, usize);
@@ -45,7 +44,7 @@ impl Table {
     pub fn reader(&mut self) -> Reader<'_> {
         Reader {
             table: self,
-            missing: RefCell::new(HashSet::new()),
+            missing: HashSet::new(),
         }
     }
 
@@ -151,11 +150,11 @@ impl<K, T> ReceiversQueue<K, T> {
 #[derive(Debug)]
 pub struct Reader<'a> {
     table: &'a mut Table,
-    missing: RefCell<HashSet<Position>>,
+    missing: HashSet<Position>,
 }
 
 impl Reader<'_> {
-    pub fn get(&self, row: usize, col: usize) -> Option<Fetch<&str>> {
+    pub fn get(&mut self, row: usize, col: usize) -> Option<Fetch<&str>> {
         let inside = match &self.table.info {
             TableInfoState::Value(info) => {
                 let shape = info.shape();
@@ -168,7 +167,7 @@ impl Reader<'_> {
             (true, Some(value)) => Some(Fetch::Value(value)),
             (true, None) => {
                 if !self.table.fetching.contains(&(row, col)) {
-                    self.missing.borrow_mut().insert((row, col));
+                    self.missing.insert((row, col));
                 }
                 Some(Fetch::Fetching)
             }
@@ -178,14 +177,15 @@ impl Reader<'_> {
 
 impl Drop for Reader<'_> {
     fn drop(&mut self) {
-        let missing = self.missing.take();
-        if let Some((rows, cols)) = bounds(&missing) {
+        if let Some((rows, cols)) = bounds(&self.missing) {
             let slices = table_slice::Fetcher::new(self.table.query.clone())
                 .with_rows(rows)
                 .with_columns(cols)
                 .run();
-            self.table.fetching.extend(missing.iter().copied());
-            self.table.fetchers.push(missing, slices);
+            self.table.fetching.extend(self.missing.iter().copied());
+            self.table
+                .fetchers
+                .push(std::mem::take(&mut self.missing), slices);
         }
     }
 }
@@ -328,7 +328,7 @@ mod tests {
     #[test]
     fn first_read_is_fetching() {
         let mut table = table("SELECT 1 AS a");
-        let reader = table.reader();
+        let mut reader = table.reader();
         assert_eq!(reader.get(0, 0), Some(Fetch::Fetching));
         drop(reader);
         assert_eq!(table.fetchers.queue.len(), 1);
@@ -338,36 +338,21 @@ mod tests {
     #[test]
     fn values_are_available_after_update() {
         let mut table = table("SELECT 1 AS a, 'x' AS b");
-        let reader = table.reader();
+        let mut reader = table.reader();
         reader.get(0, 0);
         reader.get(0, 1);
         drop(reader);
         settle(&mut table).unwrap();
-        let reader = table.reader();
+        let mut reader = table.reader();
         assert_eq!(reader.get(0, 0), Some(Fetch::Value("1")));
         assert_eq!(reader.get(0, 1), Some(Fetch::Value("x")));
-    }
-
-    #[test]
-    fn values_can_be_held_while_reading() {
-        let mut table = table("SELECT 1 AS a, 'x' AS b");
-        let reader = table.reader();
-        reader.get(0, 0);
-        reader.get(0, 1);
-        drop(reader);
-        settle(&mut table).unwrap();
-        let reader = table.reader();
-        let first = reader.get(0, 0);
-        let second = reader.get(0, 1);
-        assert_eq!(first, Some(Fetch::Value("1")));
-        assert_eq!(second, Some(Fetch::Value("x")));
     }
 
     #[test]
     fn cells_outside_the_shape_are_none() {
         let mut table = table("SELECT 1 AS a");
         settle(&mut table).unwrap();
-        let reader = table.reader();
+        let mut reader = table.reader();
         assert_eq!(reader.get(1, 0), None);
         assert_eq!(reader.get(0, 1), None);
         drop(reader);
@@ -378,7 +363,7 @@ mod tests {
     fn requested_cells_are_not_requested_twice() {
         let mut table = table("SELECT 1 AS a");
         table.reader().get(0, 0);
-        let reader = table.reader();
+        let mut reader = table.reader();
         assert_eq!(reader.get(0, 0), Some(Fetch::Fetching));
         drop(reader);
         assert_eq!(table.fetchers.queue.len(), 1);
@@ -388,13 +373,13 @@ mod tests {
     fn missing_cells_share_one_fetcher() {
         let mut table = table("SELECT range AS a, range * 10 AS b FROM range(5)");
         settle(&mut table).unwrap();
-        let reader = table.reader();
+        let mut reader = table.reader();
         reader.get(1, 0);
         reader.get(3, 1);
         drop(reader);
         assert_eq!(table.fetchers.queue.len(), 1);
         settle(&mut table).unwrap();
-        let reader = table.reader();
+        let mut reader = table.reader();
         assert_eq!(reader.get(1, 0), Some(Fetch::Value("1")));
         assert_eq!(reader.get(3, 1), Some(Fetch::Value("30")));
         assert_eq!(reader.get(0, 0), Some(Fetch::Fetching));
@@ -407,7 +392,7 @@ mod tests {
         table.reader().get(7, 0);
         assert_eq!(table.fetchers.queue.len(), 2);
         settle(&mut table).unwrap();
-        let reader = table.reader();
+        let mut reader = table.reader();
         assert_eq!(reader.get(1, 0), Some(Fetch::Value("1")));
         assert_eq!(reader.get(7, 0), Some(Fetch::Value("7")));
     }
@@ -418,7 +403,7 @@ mod tests {
         settle(&mut table).unwrap();
         table.reader().get(50, 0);
         settle(&mut table).unwrap();
-        let reader = table.reader();
+        let mut reader = table.reader();
         assert_eq!(reader.get(50, 0), Some(Fetch::Value("50")));
         assert_eq!(reader.get(0, 0), Some(Fetch::Fetching));
     }
