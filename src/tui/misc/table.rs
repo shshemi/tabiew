@@ -11,9 +11,8 @@ use crate::{
         ops::{
             Next, Receiver,
             fetchers::{
-                shape::{self, Shape},
+                table_info::{self, TableInfo},
                 table_slice::{self, TableSlice},
-                widths::{self, Widths},
             },
         },
     },
@@ -25,8 +24,7 @@ type Position = (usize, usize);
 #[derive(Debug)]
 pub struct Table {
     query: Query,
-    shape: ShapeState,
-    widths: WidthsState,
+    info: TableInfoState,
     data: FragmentedTable,
     fetching: HashSet<Position>,
     fetchers: ReceiversQueue<HashSet<Position>, TableSlice>,
@@ -34,12 +32,10 @@ pub struct Table {
 
 impl Table {
     pub fn new(query: Query) -> Self {
-        let shape = ShapeState::new(query.clone());
-        let widths = WidthsState::new(query.clone());
+        let info = TableInfoState::new(query.clone());
         Self {
             query,
-            shape,
-            widths,
+            info,
             data: FragmentedTable::new(),
             fetching: HashSet::new(),
             fetchers: ReceiversQueue::new(),
@@ -57,26 +53,17 @@ impl Table {
         &self.query
     }
 
-    pub fn shape(&mut self) -> Option<Fetch<Shape>> {
-        self.shape.shape()
-    }
-
-    pub fn widths(&mut self) -> Option<Fetch<&Widths>> {
-        self.widths.widths()
+    pub fn info(&mut self) -> Option<Fetch<&TableInfo>> {
+        self.info.info()
     }
 
     pub fn update(&mut self) -> AppResult<()> {
-        self.update_shape();
-        self.update_widths();
+        self.update_info();
         self.update_table()
     }
 
-    fn update_shape(&mut self) {
-        self.shape.shape();
-    }
-
-    fn update_widths(&mut self) {
-        self.widths.widths();
+    fn update_info(&mut self) {
+        self.info.info();
     }
 
     fn update_table(&mut self) -> AppResult<()> {
@@ -101,65 +88,34 @@ pub enum Fetch<T> {
 }
 
 #[derive(Debug)]
-enum ShapeState {
-    Fetching(Receiver<Shape>),
-    Value(Shape),
+enum TableInfoState {
+    Fetching(Receiver<TableInfo>),
+    Value(TableInfo),
     Failed,
 }
 
-impl ShapeState {
+impl TableInfoState {
     fn new(query: Query) -> Self {
-        ShapeState::Fetching(shape::Fetcher::new(query).run())
+        TableInfoState::Fetching(table_info::Fetcher::new(query).run())
     }
 
-    fn shape(&mut self) -> Option<Fetch<Shape>> {
-        match self {
-            ShapeState::Fetching(recv) => match recv.recv() {
-                Next::Value(Ok(shape)) => {
-                    *self = ShapeState::Value(shape);
-                    Some(Fetch::Value(shape))
-                }
-                Next::Value(Err(_)) | Next::Done => {
-                    *self = ShapeState::Failed;
-                    None
-                }
-                Next::Empty => Some(Fetch::Fetching),
-            },
-            ShapeState::Value(shape) => Some(Fetch::Value(*shape)),
-            ShapeState::Failed => None,
-        }
-    }
-}
-
-#[derive(Debug)]
-enum WidthsState {
-    Fetching(Receiver<Widths>),
-    Value(Widths),
-    Failed,
-}
-
-impl WidthsState {
-    fn new(query: Query) -> Self {
-        WidthsState::Fetching(widths::Fetcher::new(query).run())
-    }
-
-    fn widths(&mut self) -> Option<Fetch<&Widths>> {
+    fn info(&mut self) -> Option<Fetch<&TableInfo>> {
         self.poll();
         match &*self {
-            WidthsState::Fetching(_) => Some(Fetch::Fetching),
-            WidthsState::Value(widths) => Some(Fetch::Value(widths)),
-            WidthsState::Failed => None,
+            TableInfoState::Fetching(_) => Some(Fetch::Fetching),
+            TableInfoState::Value(info) => Some(Fetch::Value(info)),
+            TableInfoState::Failed => None,
         }
     }
 
     fn poll(&mut self) {
         let next = match self {
-            WidthsState::Fetching(recv) => recv.recv(),
-            WidthsState::Value(_) | WidthsState::Failed => return,
+            TableInfoState::Fetching(recv) => recv.recv(),
+            TableInfoState::Value(_) | TableInfoState::Failed => return,
         };
         match next {
-            Next::Value(Ok(widths)) => *self = WidthsState::Value(widths),
-            Next::Value(Err(_)) | Next::Done => *self = WidthsState::Failed,
+            Next::Value(Ok(info)) => *self = TableInfoState::Value(info),
+            Next::Value(Err(_)) | Next::Done => *self = TableInfoState::Failed,
             Next::Empty => {}
         }
     }
@@ -200,9 +156,12 @@ pub struct Reader<'a> {
 
 impl Reader<'_> {
     pub fn get(&self, row: usize, col: usize) -> Option<Fetch<&str>> {
-        let inside = match &self.table.shape {
-            ShapeState::Value(shape) => row < shape.height() && col < shape.width(),
-            ShapeState::Fetching(_) | ShapeState::Failed => true,
+        let inside = match &self.table.info {
+            TableInfoState::Value(info) => {
+                let shape = info.shape();
+                row < shape.height() && col < shape.width()
+            }
+            TableInfoState::Fetching(_) | TableInfoState::Failed => true,
         };
         match (inside, self.table.data.get(row, col)) {
             (false, _) => None,
@@ -244,6 +203,7 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::*;
+    use crate::sql::{Type, ops::fetchers::table_info::ColumnInfo};
 
     fn table(sql: &str) -> Table {
         Table::new(Query::new(sql).unwrap())
@@ -252,9 +212,7 @@ mod tests {
     fn settle(table: &mut Table) -> AppResult<()> {
         let deadline = Instant::now() + Duration::from_secs(30);
         let mut result = Ok(());
-        while matches!(table.shape, ShapeState::Fetching(_))
-            || matches!(table.widths, WidthsState::Fetching(_))
-            || !table.fetchers.queue.is_empty()
+        while matches!(table.info, TableInfoState::Fetching(_)) || !table.fetchers.queue.is_empty()
         {
             assert!(Instant::now() < deadline, "timed out waiting for fetchers");
             std::thread::sleep(Duration::from_millis(5));
@@ -303,67 +261,61 @@ mod tests {
         assert!(queue.pop().is_none());
     }
 
+    fn info(height: usize, columns: &[(&str, Type, u16)]) -> TableInfo {
+        TableInfo::new(
+            height,
+            columns
+                .iter()
+                .map(|(name, dtype, width)| {
+                    ColumnInfo::new((*name).to_owned(), dtype.clone(), *width)
+                })
+                .collect(),
+        )
+    }
+
     #[test]
-    fn shape_state_fetches_the_shape() {
-        let mut state = ShapeState::new(Query::new("SELECT 1 AS a, 2 AS b").unwrap());
+    fn table_info_state_fetches_the_info() {
+        let mut state = TableInfoState::new(Query::new("SELECT 1 AS a, 'xyz' AS b").unwrap());
         let deadline = Instant::now() + Duration::from_secs(30);
-        while state.shape() == Some(Fetch::Fetching) {
-            assert!(Instant::now() < deadline, "timed out waiting for the shape");
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        assert_eq!(state.shape(), Some(Fetch::Value(Shape::new(1, 2))));
-        assert!(matches!(state, ShapeState::Value(_)));
-    }
-
-    #[test]
-    fn shape_is_fetched_on_new() {
-        let mut table = table("SELECT 1 AS a, 2 AS b");
-        assert!(matches!(table.shape, ShapeState::Fetching(_)));
-        settle(&mut table).unwrap();
-        assert_eq!(table.shape(), Some(Fetch::Value(Shape::new(1, 2))));
-    }
-
-    #[test]
-    fn failed_shape_stays_failed() {
-        let mut table = table("SELECT * FROM read_csv('/nonexistent/tabiew/missing.csv')");
-        settle(&mut table).unwrap();
-        assert!(matches!(table.shape, ShapeState::Failed));
-        assert_eq!(table.shape(), None);
-        assert!(table.update().is_ok());
-        assert_eq!(table.shape(), None);
-    }
-
-    #[test]
-    fn widths_state_fetches_the_widths() {
-        let mut state = WidthsState::new(Query::new("SELECT 1 AS a, 'xyz' AS b").unwrap());
-        let deadline = Instant::now() + Duration::from_secs(30);
-        while state.widths() == Some(Fetch::Fetching) {
+        while state.info() == Some(Fetch::Fetching) {
             assert!(
                 Instant::now() < deadline,
-                "timed out waiting for the widths"
+                "timed out waiting for the table info"
             );
             std::thread::sleep(Duration::from_millis(5));
         }
-        assert_eq!(state.widths(), Some(Fetch::Value(&Widths::new(vec![1, 3]))));
-        assert!(matches!(state, WidthsState::Value(_)));
+        assert_eq!(
+            state.info(),
+            Some(Fetch::Value(&info(
+                1,
+                &[("a", Type::Int, 1), ("b", Type::Text, 3)]
+            )))
+        );
+        assert!(matches!(state, TableInfoState::Value(_)));
     }
 
     #[test]
-    fn widths_are_fetched_on_new() {
+    fn table_info_is_fetched_on_new() {
         let mut table = table("SELECT 1 AS a, 'xyz' AS b");
-        assert!(matches!(table.widths, WidthsState::Fetching(_)));
+        assert!(matches!(table.info, TableInfoState::Fetching(_)));
         settle(&mut table).unwrap();
-        assert_eq!(table.widths(), Some(Fetch::Value(&Widths::new(vec![1, 3]))));
+        assert_eq!(
+            table.info(),
+            Some(Fetch::Value(&info(
+                1,
+                &[("a", Type::Int, 1), ("b", Type::Text, 3)]
+            )))
+        );
     }
 
     #[test]
-    fn failed_widths_stay_failed() {
+    fn failed_table_info_stays_failed() {
         let mut table = table("SELECT * FROM read_csv('/nonexistent/tabiew/missing.csv')");
         settle(&mut table).unwrap();
-        assert!(matches!(table.widths, WidthsState::Failed));
-        assert_eq!(table.widths(), None);
+        assert!(matches!(table.info, TableInfoState::Failed));
+        assert_eq!(table.info(), None);
         assert!(table.update().is_ok());
-        assert_eq!(table.widths(), None);
+        assert_eq!(table.info(), None);
     }
 
     #[test]
