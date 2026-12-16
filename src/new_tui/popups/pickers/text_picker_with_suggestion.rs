@@ -29,7 +29,7 @@ impl<P> TextPickerWithSuggestion<P>
 where
     P: Provider,
 {
-    pub fn new(provider: P) -> Self {
+    pub fn new(mut provider: P) -> Self {
         Self {
             title: Default::default(),
             input: Default::default(),
@@ -71,9 +71,24 @@ where
     }
 
     pub fn apply_selected_suggestion(&mut self) {
-        if let Some(suggestion) = self.list.selected().and_then(|idx| self.items.get(idx)) {
+        let idx = self.list.selected().unwrap_or_default();
+        if let Some(suggestion) = self.items.get(idx) {
             suggestion.apply_to(&mut self.input);
         }
+    }
+}
+
+impl<P> TextPickerWithSuggestion<P>
+where
+    P: Provider,
+{
+    pub fn handle_text(&mut self, event: crossterm::event::KeyEvent) -> bool {
+        let before = self.input.value().to_owned();
+        let handled = self.handle(event);
+        if self.input.value() != before {
+            self.list.select(None);
+        }
+        handled
     }
 }
 
@@ -92,6 +107,9 @@ where
             self.items = self
                 .provider
                 .suggestions(self.input.value(), self.input.cursor());
+        }
+        if let Some(items) = self.provider.fetched() {
+            self.items = items;
         }
 
         let list = List::app_default()
@@ -161,7 +179,10 @@ pub trait Suggestion {
 
 pub trait Provider {
     type Suggestion: Suggestion;
-    fn suggestions(&self, query: &str, cursor: usize) -> Vec<Self::Suggestion>;
+    fn suggestions(&mut self, query: &str, cursor: usize) -> Vec<Self::Suggestion>;
+    fn fetched(&mut self) -> Option<Vec<Self::Suggestion>> {
+        None
+    }
 }
 
 impl<S> Provider for fn(&str, usize) -> Vec<S>
@@ -170,7 +191,7 @@ where
 {
     type Suggestion = S;
 
-    fn suggestions(&self, query: &str, cursor: usize) -> Vec<Self::Suggestion> {
+    fn suggestions(&mut self, query: &str, cursor: usize) -> Vec<Self::Suggestion> {
         self(query, cursor)
     }
 }
