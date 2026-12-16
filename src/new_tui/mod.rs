@@ -6,6 +6,7 @@ pub mod layouts;
 pub mod misc;
 pub mod pane;
 pub mod popups;
+pub mod sheet;
 pub mod tab_switcher;
 pub mod table;
 pub mod tag_line;
