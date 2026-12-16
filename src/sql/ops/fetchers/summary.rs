@@ -220,6 +220,17 @@ mod tests {
     }
 
     #[test]
+    fn text_only_tables_are_summarized() {
+        let db = DatabaseConfig::default().open_in_memory().unwrap();
+        let summary = Fetcher::new(query("SELECT 'x' AS a, 'y' AS b"))
+            .fetch(&db)
+            .unwrap();
+        assert_eq!(summary.len(), 2);
+        assert_eq!(summary.get(0).unwrap().min(), &text("x"));
+        assert_eq!(summary.get(0).unwrap().avg(), &Value::Null);
+    }
+
+    #[test]
     fn all_columns_are_summarized_in_order() {
         let summary = Fetcher::new(query("SELECT * FROM t")).fetch(&db()).unwrap();
         assert_eq!(summary.len(), 3);
