@@ -1,3 +1,4 @@
+pub mod external_editor;
 pub mod fragmented_table;
 pub mod line_builder;
 pub mod sql_suggester;
