@@ -12,6 +12,7 @@ pub mod search_bar;
 pub mod sheet;
 pub mod tab_switcher;
 pub mod table;
+pub mod tabs;
 pub mod tag_line;
 pub mod terminal;
 pub mod themes;
