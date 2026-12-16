@@ -7,6 +7,7 @@ pub mod misc;
 pub mod pane;
 pub mod plots;
 pub mod popups;
+pub mod search_bar;
 pub mod sheet;
 pub mod tab_switcher;
 pub mod table;
