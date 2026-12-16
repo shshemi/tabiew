@@ -6,7 +6,9 @@ use std::sync::{
 use polars::frame::DataFrame;
 use url::Url;
 
-use crate::{AppResult, net::remote_load::Reader, tui::pane::TableDescription};
+use crate::{
+    AppResult, net::remote_load::Reader, new_tui, sql::Query, tui::pane::TableDescription,
+};
 
 static SHARED_CHANNEL: LazyLock<(Sender<Message>, Mutex<Receiver<Message>>)> =
     LazyLock::new(|| {
@@ -46,6 +48,7 @@ pub enum Message {
     TabsDismissSwitcher,
     TabsAddNamePane(DataFrame, String),
     TabsAddQueryPane(DataFrame, String),
+    TabsAddPane(Query, new_tui::pane::TableDescription),
     TabsCloseSelected,
     TabsRemove(usize),
     PaneEditInExternalEditor,
@@ -70,6 +73,8 @@ pub enum Message {
     PaneDismissSheet,
     PanePushDataFrame(DataFrame, TableDescription),
     PanePopDataFrame,
+    PanePushQuery(Query, new_tui::pane::TableDescription),
+    PanePopQuery,
     PaneTableSelect(usize),
     PaneShowInlineSelect,
     PaneShowTableRegisterer,
