@@ -27,6 +27,7 @@ use crate::{
 #[derive(Debug)]
 pub struct Table {
     table: table::Table,
+    next: Option<table::Table>,
     col_space: u16,
     striped: bool,
     show_header: bool,
@@ -43,6 +44,7 @@ impl Table {
     pub fn new(query: Query) -> Self {
         Self {
             table: table::Table::new(query),
+            next: None,
             col_space: 1,
             striped: false,
             show_header: false,
@@ -81,8 +83,21 @@ impl Table {
         self
     }
 
+    pub fn with_column_mode(mut self, column_mode: ColumnMode) -> Self {
+        self.column_mode = column_mode;
+        self
+    }
+
     pub fn query(&self) -> &Query {
-        self.table.query()
+        self.next.as_ref().unwrap_or(&self.table).query()
+    }
+
+    pub fn set_query(&mut self, query: Query) {
+        self.next = Some(table::Table::new(query));
+    }
+
+    pub fn loading(&mut self) -> bool {
+        self.next.is_some() || matches!(self.table.info(), Some(Fetch::Fetching))
     }
 
     pub fn info(&mut self) -> Option<Fetch<&TableInfo>> {
@@ -124,6 +139,10 @@ impl Table {
             Some(height) => self.selected = idx.map(|idx| idx.min(height - 1)),
             None => self.selected = idx,
         }
+    }
+
+    pub fn column_mode(&self) -> ColumnMode {
+        self.column_mode
     }
 
     pub fn toggle_view_mode(&mut self) {
@@ -241,7 +260,16 @@ impl Table {
         let fp_precision = config().fp_precision();
         if self.fp_precision != fp_precision {
             self.fp_precision = fp_precision;
-            self.table = table::Table::new(self.table.query().clone());
+            self.set_query(self.query().clone());
+        }
+    }
+
+    fn show_next(&mut self) {
+        if let Some(mut next) = self.next.take() {
+            match next.info() {
+                Some(Fetch::Fetching) => self.next = Some(next),
+                Some(Fetch::Value(_)) | None => self.table = next,
+            }
         }
     }
 
@@ -313,6 +341,7 @@ impl Table {
 impl Component for Table {
     fn render(&mut self, area: Rect, buf: &mut Buffer, focus_state: FocusState) {
         self.refresh_fp_precision();
+        self.show_next();
         self.table.update().unwrap_or_enqueue_error();
         self.rendered_rows = area.height.saturating_sub(self.show_header.into()).into();
         self.rendered_width = area.width;
@@ -473,8 +502,8 @@ impl Component for Table {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-enum ColumnMode {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ColumnMode {
     Compact,
     Expanded(usize),
 }
@@ -748,6 +777,26 @@ mod tests {
         draw_all(&mut table, 8, 1);
         table.toggle_view_mode();
         assert!(matches!(table.column_mode, ColumnMode::Compact));
+    }
+
+    #[test]
+    fn old_rows_stay_until_the_next_query_is_ready() {
+        let mut table = table(PEOPLE).with_selected(1);
+        let before = draw_all(&mut table, 20, 2);
+        table.set_query(Query::new("SELECT sum(range)::INT AS s FROM range(20000)").unwrap());
+        assert!(table.loading());
+        assert!(table.query().as_str().contains("20000"));
+        table.next = None;
+        assert_eq!(draw_all(&mut table, 20, 2), before);
+        table.set_query(Query::new("SELECT 7 AS s").unwrap());
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while table.loading() {
+            assert!(Instant::now() < deadline, "timed out waiting for the query");
+            std::thread::sleep(Duration::from_millis(5));
+            draw(&mut table, 20, 2);
+        }
+        assert_eq!(draw_all(&mut table, 20, 2), ["  1  7", ""]);
+        assert_eq!(table.selected(), Some(0));
     }
 
     #[test]
