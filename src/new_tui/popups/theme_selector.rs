@@ -6,8 +6,11 @@ use strum::IntoEnumIterator;
 use crate::{
     handler::message::{Message, UnwrapOrEnqueueError},
     misc::config::{config, theme},
-    new_tui::{component::Component, popups::pickers::search_picker::SearchPicker},
-    tui::themes::theme::{LoadedTheme, Theme},
+    new_tui::{
+        component::Component,
+        popups::pickers::search_picker::SearchPicker,
+        themes::theme::{LoadedTheme, Theme},
+    },
 };
 
 #[derive(Debug)]

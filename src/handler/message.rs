@@ -1,13 +1,14 @@
 use std::sync::{
-    Arc, LazyLock, Mutex,
+    LazyLock, Mutex,
     mpsc::{Receiver, Sender, channel},
 };
 
-use polars::frame::DataFrame;
 use url::Url;
 
 use crate::{
-    AppResult, net::remote_load::Reader, new_tui, sql::Query, tui::pane::TableDescription,
+    AppResult,
+    new_tui::{pane::TableDescription, popups::importers::Import},
+    sql::Query,
 };
 
 static SHARED_CHANNEL: LazyLock<(Sender<Message>, Mutex<Receiver<Message>>)> =
@@ -42,24 +43,19 @@ pub enum Message {
     AppShowTsvImporter,
     AppDismissSchema,
     AppShowSqlQuery,
-    AppDownloadDataSource(Url, Arc<dyn Reader>),
-    AppDownloadTable(Url, new_tui::popups::importers::Import),
+    AppDownloadTable(Url, Import),
     AppReloadConfig,
     TabsSelect(usize),
     TabsDismissSwitcher,
-    TabsAddNamePane(DataFrame, String),
-    TabsAddQueryPane(DataFrame, String),
-    TabsAddPane(Query, new_tui::pane::TableDescription),
+    TabsAddPane(Query, TableDescription),
     TabsCloseSelected,
     TabsRemove(usize),
     PaneEditInExternalEditor,
     PaneShowExporter,
-    PaneShowArrowExporter,
     PaneShowAvroExporter,
     PaneShowCsvExporter,
     PaneShowJsonExporter,
     PaneShowJsonlExporter,
-    PaneShowMarkdownExporter,
     PaneShowParquetExporter,
     PaneShowTsvExporter,
     PaneShowFuzzySearch,
@@ -72,9 +68,7 @@ pub enum Message {
     PaneShowSearch,
     PaneDismissModal,
     PaneDismissSheet,
-    PanePushDataFrame(DataFrame, TableDescription),
-    PanePopDataFrame,
-    PanePushQuery(Query, new_tui::pane::TableDescription),
+    PanePushQuery(Query, TableDescription),
     PanePopQuery,
     PaneTableSelect(usize),
     PaneShowInlineSelect,

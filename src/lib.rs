@@ -1,10 +1,5 @@
 /// User interface.
-pub mod tui;
-
 pub mod new_tui;
-
-/// SQL autocompletion logic.
-pub mod sql_completion;
 
 /// Utils
 pub mod misc;
@@ -16,8 +11,6 @@ pub mod args;
 pub mod handler;
 
 /// App
-pub mod app;
-
 pub mod new_app;
 
 pub mod sql;
