@@ -135,6 +135,17 @@ impl Span {
     }
 }
 
+impl Display for crate::sql::db::Value {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut buf = String::new();
+        match Value::from(self.clone()) {
+            Value::Text(text) | Value::Enum(text) => push_untabbed(&mut buf, first_line(&text)),
+            value => push_owned(&mut buf, config().fp_precision(), &value, false),
+        }
+        f.write_str(&buf)
+    }
+}
+
 fn push_scalar(buf: &mut String, fp_prec: Option<usize>, value: ValueRef) {
     match value {
         ValueRef::Null => {}
@@ -678,6 +689,19 @@ mod tests {
             .slice(&db())
             .unwrap();
         assert!(pool.is_empty());
+    }
+
+    #[test]
+    fn values_display_on_one_line() {
+        use crate::sql::db::Value;
+        assert_eq!(Value::Null.to_string(), "");
+        assert_eq!(Value::Boolean(true).to_string(), "true");
+        assert_eq!(Value::Text("a\tb\nc".to_owned()).to_string(), "a b");
+        assert_eq!(Value::Date32(1).to_string(), "1970-01-02");
+        assert_eq!(
+            Value::List(vec![Value::Int(1), Value::Int(2)]).to_string(),
+            "[1, 2]"
+        );
     }
 
     #[test]
