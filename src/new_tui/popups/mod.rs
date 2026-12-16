@@ -3,6 +3,8 @@ pub mod column_caster;
 pub mod command_palette;
 pub mod data_frame_info;
 pub mod download_notif;
+pub mod exporter;
+pub mod exporters;
 pub mod go_to_line;
 pub mod histogram_builder;
 pub mod importer;
