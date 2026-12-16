@@ -133,9 +133,9 @@ pub enum CtlArgs {
     #[command(
         about = "Print the tables loaded in another tabiew instance as JSON",
         long_about = "Print the tables loaded in another tabiew instance as JSON.\n\n\
-            For each table, the output includes its origin, row and column counts, \
-            null count and estimated size, and per column the data type, null count, \
-            and minimum and maximum values. Use `tw ctl ps` to find the process ID."
+            For each table, the output includes its row and column counts, and per \
+            column the data type, the percentage of nulls, and the minimum and \
+            maximum values. Use `tw ctl ps` to find the process ID."
     )]
     Schema {
         #[arg(

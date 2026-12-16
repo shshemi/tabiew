@@ -1,5 +1,6 @@
-use polars::frame::DataFrame;
 use serde::{Deserialize, Serialize};
+
+use crate::sql::ops::fetchers::shape;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Shape {
@@ -7,8 +8,8 @@ pub struct Shape {
     pub width: usize,
 }
 
-impl From<&DataFrame> for Shape {
-    fn from(value: &DataFrame) -> Self {
+impl From<shape::Shape> for Shape {
+    fn from(value: shape::Shape) -> Self {
         Self {
             height: value.height(),
             width: value.width(),

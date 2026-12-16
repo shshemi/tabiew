@@ -1,11 +1,13 @@
-use std::path::PathBuf;
-
 use indexmap::IndexMap;
-use polars::prelude::{DataType, Scalar};
 use serde::{Deserialize, Serialize};
-use url::Url;
 
-use crate::misc::sql;
+use crate::sql::{
+    Value,
+    ops::fetchers::{
+        db_schema::{Column, Table},
+        summary::{ColumnSummary, Summary},
+    },
+};
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Schema {
@@ -14,99 +16,68 @@ pub struct Schema {
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct TableInfo {
-    pub origin: TableSource,
-    pub height: usize,
+    pub height: Option<u64>,
     pub width: usize,
-    pub total_null: usize,
-    pub total_est_size: Size,
-    pub schema: TableSchema,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-pub enum TableSource {
-    Url(Url),
-    File(PathBuf),
-    Stdin,
-    User,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-pub struct TableSchema {
     pub schema: IndexMap<String, FieldInfo>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct FieldInfo {
-    pub dtype: DataType,
-    pub est_size: Size,
-    pub null_count: usize,
-    pub min: Scalar,
-    pub max: Scalar,
+    pub dtype: String,
+    pub null_percentage: Option<f64>,
+    pub min: Option<String>,
+    pub max: Option<String>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
-pub struct Size(pub u64);
-
-impl From<&sql::BackendSchema> for Schema {
-    fn from(value: &sql::BackendSchema) -> Self {
+impl From<&Summary> for TableInfo {
+    fn from(value: &Summary) -> Self {
         Self {
+            height: value.get(0).map(ColumnSummary::count),
+            width: value.len(),
             schema: value
                 .iter()
-                .map(|(name, info)| (name.clone(), info.into()))
+                .map(|column| (column.name().to_owned(), column.into()))
                 .collect(),
         }
     }
 }
 
-impl From<&sql::TableInfo> for TableInfo {
-    fn from(value: &sql::TableInfo) -> Self {
+impl From<&ColumnSummary> for FieldInfo {
+    fn from(value: &ColumnSummary) -> Self {
         Self {
-            origin: value.source().into(),
-            height: value.height(),
-            width: value.width(),
-            total_null: value.total_null(),
-            total_est_size: value.total_est_size().into(),
-            schema: value.schema().into(),
+            dtype: value.dtype().to_owned(),
+            null_percentage: value.null_percentage().to_string().parse().ok(),
+            min: text(value.min()),
+            max: text(value.max()),
         }
     }
 }
 
-impl From<&sql::TableSource> for TableSource {
-    fn from(value: &sql::TableSource) -> Self {
-        match value {
-            sql::TableSource::Url(url) => Self::Url(url.clone()),
-            sql::TableSource::File(path) => Self::File(path.clone()),
-            sql::TableSource::Stdin => Self::Stdin,
-            sql::TableSource::User => Self::User,
-        }
-    }
-}
-
-impl From<&sql::TableSchema> for TableSchema {
-    fn from(value: &sql::TableSchema) -> Self {
+impl From<&Table> for TableInfo {
+    fn from(value: &Table) -> Self {
         Self {
+            height: None,
+            width: value.columns().len(),
             schema: value
+                .columns()
                 .iter()
-                .map(|(name, field)| (name.clone(), field.into()))
+                .map(|column| (column.name().to_owned(), column.into()))
                 .collect(),
         }
     }
 }
 
-impl From<&sql::FieldInfo> for FieldInfo {
-    fn from(value: &sql::FieldInfo) -> Self {
+impl From<&Column> for FieldInfo {
+    fn from(value: &Column) -> Self {
         Self {
-            dtype: value.dtype().clone(),
-            est_size: value.estimated_size().into(),
-            null_count: value.null_count(),
-            min: value.min().clone(),
-            max: value.max().clone(),
+            dtype: value.dtype().to_owned(),
+            null_percentage: None,
+            min: None,
+            max: None,
         }
     }
 }
 
-impl From<sql::Size> for Size {
-    fn from(value: sql::Size) -> Self {
-        Self(value.into())
-    }
+fn text(value: &Value) -> Option<String> {
+    (*value != Value::Null).then(|| value.to_string())
 }

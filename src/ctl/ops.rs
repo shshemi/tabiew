@@ -11,15 +11,25 @@ use crate::{
 use super::Message;
 
 const TIMEOUT: Duration = Duration::from_millis(1000);
+const SCHEMA_TIMEOUT: Duration = Duration::from_secs(30);
 
 fn request<T>(pid: u32, msg: Message, reply: impl FnMut(Message) -> Option<T>) -> AppResult<T> {
+    request_within(TIMEOUT, pid, msg, reply)
+}
+
+fn request_within<T>(
+    timeout: Duration,
+    pid: u32,
+    msg: Message,
+    reply: impl FnMut(Message) -> Option<T>,
+) -> AppResult<T> {
     msg.send();
-    Message::recv_iter_timeout(TIMEOUT)
+    Message::recv_iter_timeout(timeout)
         .find_map(reply)
         .ok_or_else(|| {
             anyhow!(
                 "No reply received from {pid} within {} seconds",
-                TIMEOUT.as_secs()
+                timeout.as_secs()
             )
         })
 }
@@ -38,10 +48,11 @@ pub fn fetch_other_process() -> AppResult<Vec<u32>> {
 }
 
 pub fn fetch_sql_backend(pid: u32) -> AppResult<Schema> {
-    request(pid, Message::schema(pid), |msg| match msg {
-        Message::SchemaReplay { pid: tpid, schema } if tpid == pid => Some(schema),
+    request_within(SCHEMA_TIMEOUT, pid, Message::schema(pid), |msg| match msg {
+        Message::SchemaReplay { pid: tpid, result } if tpid == pid => Some(result),
         _ => None,
-    })
+    })?
+    .map_err(|err| anyhow!(err))
 }
 
 pub fn send_sql_query(pid: u32, query: String) -> AppResult<Shape> {

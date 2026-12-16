@@ -4,8 +4,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     ctl::types::{ExportSpec, ImportSpec, Rows, Schema, Shape, Tabs},
-    misc::{ipc, sql::BackendSchema, unwrap_or_graceful_shutdown::UnwrapOrGracefulShutdown},
-    tui,
+    misc::{ipc, unwrap_or_graceful_shutdown::UnwrapOrGracefulShutdown},
+    new_tui,
 };
 
 static IPC: Mutex<Option<ipc::Channel<Message>>> = Mutex::new(None);
@@ -21,7 +21,7 @@ pub enum Message {
     },
     SchemaReplay {
         pid: u32,
-        schema: Schema,
+        result: Result<Schema, String>,
     },
     Sql {
         pid: u32,
@@ -126,11 +126,8 @@ impl Message {
         Message::Schema { pid }
     }
 
-    pub fn schema_replay(schema: &BackendSchema) -> Self {
-        Message::SchemaReplay {
-            pid: id(),
-            schema: schema.into(),
-        }
+    pub fn schema_replay(result: Result<Schema, String>) -> Self {
+        Message::SchemaReplay { pid: id(), result }
     }
 
     pub fn sql(pid: u32, query: impl Into<String>) -> Self {
@@ -159,7 +156,7 @@ impl Message {
         Message::Tabs { pid }
     }
 
-    pub fn tabs_reply(tabs: &tui::tabs::Tabs) -> Self {
+    pub fn tabs_reply(tabs: &new_tui::tabs::Tabs) -> Self {
         Message::TabsReply {
             pid: id(),
             tabs: tabs.into(),

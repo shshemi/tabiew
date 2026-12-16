@@ -1,7 +1,9 @@
-use polars::datatypes::DataType;
 use serde::{Deserialize, Serialize};
 
-use crate::tui;
+use crate::{
+    AppResult, new_tui,
+    sql::{Query, ops::fetchers::table_slice},
+};
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Tabs {
@@ -25,7 +27,7 @@ pub struct Table {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Field {
     name: String,
-    dtype: DataType,
+    dtype: String,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -34,8 +36,8 @@ pub struct Description {
     val: String,
 }
 
-impl From<&tui::tabs::Tabs> for Tabs {
-    fn from(value: &tui::tabs::Tabs) -> Self {
+impl From<&new_tui::tabs::Tabs> for Tabs {
+    fn from(value: &new_tui::tabs::Tabs) -> Self {
         Self {
             tabs: value.iter().map(Pane::from).collect(),
             selected: value.idx(),
@@ -43,8 +45,8 @@ impl From<&tui::tabs::Tabs> for Tabs {
     }
 }
 
-impl From<&tui::Pane> for Pane {
-    fn from(value: &tui::Pane) -> Self {
+impl From<&new_tui::pane::Pane> for Pane {
+    fn from(value: &new_tui::pane::Pane) -> Self {
         Self {
             table_stack: value
                 .iter_tables()
@@ -56,17 +58,9 @@ impl From<&tui::Pane> for Pane {
 }
 
 impl Table {
-    fn new(table: &tui::table::Table, description: &tui::pane::TableDescription) -> Self {
+    fn new(table: &new_tui::table::Table, description: &new_tui::pane::TableDescription) -> Self {
         Self {
-            schema: table
-                .data_frame()
-                .schema()
-                .iter()
-                .map(|(name, dtype)| Field {
-                    name: name.to_string(),
-                    dtype: dtype.clone(),
-                })
-                .collect(),
+            schema: fields(table.query()).unwrap_or_default(),
             offset: table.offset(),
             rendered_rows: table.rendered_rows(),
             description: description.into(),
@@ -74,11 +68,27 @@ impl Table {
     }
 }
 
-impl From<&tui::pane::TableDescription> for Description {
-    fn from(value: &tui::pane::TableDescription) -> Self {
+impl From<&new_tui::pane::TableDescription> for Description {
+    fn from(value: &new_tui::pane::TableDescription) -> Self {
         Self {
             key: value.variant().to_owned(),
             val: value.description().to_owned(),
         }
     }
+}
+
+fn fields(query: &Query) -> AppResult<Vec<Field>> {
+    let described = Query::new(&format!(
+        "SELECT column_name, column_type FROM (DESCRIBE ({}))",
+        query.as_str()
+    ))?;
+    let slice = table_slice::Fetcher::new(described).run().recv_blocking()?;
+    Ok((0..)
+        .map_while(|row| {
+            Some(Field {
+                name: slice.get(row, 0)?.to_owned(),
+                dtype: slice.get(row, 1)?.to_owned(),
+            })
+        })
+        .collect())
 }
