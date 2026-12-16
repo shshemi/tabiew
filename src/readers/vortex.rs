@@ -3,7 +3,10 @@ use std::io::{Cursor, Read};
 use anyhow::{Context, anyhow};
 use arrow_array::{RecordBatch, cast::AsArray};
 use arrow_ipc::writer::FileWriter;
+use crossterm::execute;
 use polars::{io::SerReader, prelude::IpcReader};
+use rayon::array;
+use vortex::arrow::ExecuteArrowExt;
 use vortex::io::session::RuntimeSessionExt;
 use vortex::{
     VortexSessionDefault,
@@ -73,7 +76,7 @@ impl DataFrameReader for VortexToDataFrame {
         let mut ctx = session.create_execution_ctx();
         let mut batches: Vec<RecordBatch> = Vec::new();
         for array in iter {
-            let arrow = session.arrow().execute_arrow(array?, None, &mut ctx)?;
+            let arrow = array?.execute_arrow(None, &mut ctx)?;
             batches.push(RecordBatch::from(arrow.as_struct()));
         }
 
