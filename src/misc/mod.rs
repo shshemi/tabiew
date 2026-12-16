@@ -5,6 +5,4 @@ pub mod cpu;
 pub mod ipc;
 pub mod osc52;
 pub mod paths;
-pub mod sql;
-pub mod stdin;
 pub mod unwrap_or_graceful_shutdown;

@@ -15,17 +15,11 @@ pub mod new_app;
 
 pub mod sql;
 
-pub mod parsers;
-
 pub mod iters;
 
 pub mod net;
 
 pub mod collections;
-
-pub mod readers;
-
-pub mod writers;
 
 pub mod ctl;
 

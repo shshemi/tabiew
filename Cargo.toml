@@ -68,43 +68,23 @@ path = "src/main.rs"
 [dependencies]
 clap = { version = "4.6.6", features = ["derive"] }
 crossterm = { version = "0.29.0", features = ["use-dev-tty"] }
-fwf-rs = "0.2.2"
 itertools = "0.15.0"
-polars = { version = "0.55.2", features = [
-    "avro",
-    "ipc",
-    "json",
-    "parquet",
-    "lazy",
-    "rows",
-    "dtype-full",
-    "performant",
-    "strings",
-] }
-polars-sql = "0.55.2"
 rand = "0.10.2"
 ratatui = { version = "0.30.2", features = ["serde", "unstable-rendered-line-info"] }
-rayon = "1.12.0"
-rusqlite = { version = "0.40.2", features = [
-    "bundled-sqlcipher-vendored-openssl",
-] }
 tempfile = "3.27.0"
 anyhow = "1.0.104"
-fuzzy-matcher = "0.3.7"
 tui-input = "0.15.4"
 unicode-width = "0.2.2"
-calamine = "0.37.0"
 base64 = "0.23.1"
 chrono = "0.4.45"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.151"
 toml = "1.1.4"
 tui-scrollview = "0.6.7"
-sqlparser = "0.62.0"
 strum = "0.28.0"
 strum_macros = "0.28.0"
 logfmt-zerocopy = "0.1.3"
-indexmap = "2.14.1"
+indexmap = { version = "2.14.1", features = ["serde"] }
 ureq = "3.4.0"
 url = { version = "2.5.8", features = ["serde"]}
 scraper = "0.27.0"
@@ -116,7 +96,7 @@ duckdb = { version = "1.20000.1", features = ["vtab", "vtab-arrow"] }
 arrow-ipc = "60.1"
 
 [dev-dependencies]
-rstest = "0.26.1"
+rusqlite = { version = "0.40.2", features = ["bundled"] }
 
 [build-dependencies]
 clap = { version = "4.6.6", features = ["derive"] }
