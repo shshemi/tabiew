@@ -36,6 +36,47 @@ pub enum Type {
     Any,
 }
 
+impl Type {
+    pub fn is_integer(&self) -> bool {
+        match self {
+            Type::TinyInt
+            | Type::SmallInt
+            | Type::Int
+            | Type::BigInt
+            | Type::HugeInt
+            | Type::UHugeInt
+            | Type::UTinyInt
+            | Type::USmallInt
+            | Type::UInt
+            | Type::UBigInt => true,
+            Type::Null
+            | Type::Boolean
+            | Type::Float
+            | Type::Double
+            | Type::Decimal
+            | Type::Timestamp
+            | Type::Text
+            | Type::Blob
+            | Type::Geometry
+            | Type::Date32
+            | Type::Time64
+            | Type::Interval
+            | Type::List(_)
+            | Type::Enum
+            | Type::Struct(_)
+            | Type::Map(..)
+            | Type::Array(..)
+            | Type::Union
+            | Type::Variant
+            | Type::Any => false,
+        }
+    }
+
+    pub fn is_numeric(&self) -> bool {
+        self.is_integer() || matches!(self, Type::Float | Type::Double | Type::Decimal)
+    }
+}
+
 impl From<duckdb::types::Type> for Type {
     fn from(value: duckdb::types::Type) -> Self {
         use duckdb::types::Type as D;
