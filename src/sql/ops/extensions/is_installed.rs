@@ -38,6 +38,7 @@ impl IsInstalled {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
 pub struct Token<E> {
     _phantom: PhantomData<E>,
 }
