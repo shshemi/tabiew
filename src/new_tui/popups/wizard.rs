@@ -5,6 +5,7 @@ use crate::{handler::message::Message, new_tui::component::Component};
 pub trait WizardStep {
     fn next(self) -> Self;
     fn responder(&mut self) -> &mut dyn Component;
+    fn tick(&mut self) {}
 }
 
 #[derive(Debug)]
@@ -53,6 +54,12 @@ where
                 }
                 _ => false,
             }
+    }
+
+    fn tick(&mut self) {
+        if let Some(state) = &mut self.state {
+            state.tick();
+        }
     }
 }
 

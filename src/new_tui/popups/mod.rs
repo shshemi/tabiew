@@ -8,4 +8,5 @@ pub mod pickers;
 pub mod scatter_plot_builder;
 pub mod table_registerer;
 pub mod theme_selector;
+pub mod waiting;
 pub mod wizard;
