@@ -135,7 +135,10 @@ mod tests {
         sync::Arc,
     };
 
-    use arrow_ipc::writer::FileWriter;
+    use arrow_ipc::{
+        CompressionType,
+        writer::{FileWriter, IpcWriteOptions},
+    };
     use duckdb::arrow::{
         array::{ArrayRef, BooleanArray, Date32Array, Float64Array, Int64Array, StringArray},
         datatypes::{Field, Schema},
@@ -253,6 +256,37 @@ mod tests {
             texts("SELECT count(*)::VARCHAR FROM read_arrow_ipc(?)", &path),
             strings(&["2"])
         );
+    }
+
+    #[test]
+    fn compressed_files_are_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let batch = numbers(0..10_000);
+        let plain = write(dir.path(), "plain.arrow", std::slice::from_ref(&batch));
+        let size = |path: &Path| std::fs::metadata(path).unwrap().len();
+        for (name, compression) in [
+            ("lz4.feather", CompressionType::LZ4_FRAME),
+            ("zstd.feather", CompressionType::ZSTD),
+        ] {
+            let path = dir.path().join(name);
+            let options = IpcWriteOptions::default()
+                .try_with_compression(Some(compression))
+                .unwrap();
+            let file = std::fs::File::create(&path).unwrap();
+            let mut writer =
+                FileWriter::try_new_with_options(file, &batch.schema(), options).unwrap();
+            writer.write(&batch).unwrap();
+            writer.finish().unwrap();
+            assert!(size(&path) < size(&plain), "{name} is not compressed");
+            assert_eq!(
+                texts(
+                    "SELECT count(*)::VARCHAR || ' ' || sum(n)::VARCHAR FROM read_arrow_ipc(?)",
+                    &path
+                ),
+                strings(&["10000 49995000"]),
+                "{name}"
+            );
+        }
     }
 
     #[test]
