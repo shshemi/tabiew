@@ -4,6 +4,7 @@ pub mod error_popup;
 pub mod icons;
 pub mod layouts;
 pub mod misc;
+pub mod pane;
 pub mod popups;
 pub mod tab_switcher;
 pub mod table;
