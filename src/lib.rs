@@ -18,6 +18,8 @@ pub mod handler;
 /// App
 pub mod app;
 
+pub mod new_app;
+
 pub mod sql;
 
 pub mod parsers;
