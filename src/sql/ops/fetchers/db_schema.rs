@@ -5,8 +5,11 @@ use anyhow::anyhow;
 use crate::{
     AppResult,
     sql::{
-        db::{Database, Row, ValueRef},
-        ops::reply::{Receiver, channel},
+        db::{Database, Query, Row, ValueRef},
+        ops::{
+            reply::{Receiver, channel},
+            util::quote_ident,
+        },
         worker::submit,
     },
 };
@@ -65,6 +68,16 @@ impl Table {
         &self.name
     }
 
+    pub fn full_name(&self) -> String {
+        [&self.database, &self.schema_name, &self.name]
+            .map(|name| quote_ident(name))
+            .join(".")
+    }
+
+    pub fn query(&self) -> AppResult<Query> {
+        Query::new(&format!("SELECT * FROM {}", self.full_name()))
+    }
+
     pub fn temporary(&self) -> bool {
         self.temporary
     }
@@ -109,11 +122,18 @@ impl Column {
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct Fetcher;
+pub struct Fetcher {
+    views: bool,
+}
 
 impl Fetcher {
     pub fn new() -> Self {
-        Self
+        Self::default()
+    }
+
+    pub fn with_views(mut self, views: bool) -> Self {
+        self.views = views;
+        self
     }
 
     pub fn run(&self) -> Receiver<DbSchema> {
@@ -155,9 +175,12 @@ impl Fetcher {
         let mut stmt = db.prepare(
             "SELECT table_oid, database_name, schema_name, table_name, temporary, estimated_size \
              FROM duckdb_tables() WHERE NOT internal \
+             UNION ALL \
+             SELECT view_oid, database_name, schema_name, view_name, temporary, 0 \
+             FROM duckdb_views() WHERE NOT internal AND ? \
              ORDER BY database_name, schema_name, table_name",
         )?;
-        let mut rows = stmt.query([])?;
+        let mut rows = stmt.query([self.views])?;
         let mut tables = Vec::new();
         while let Some(row) = rows.next()? {
             tables.push((
@@ -252,6 +275,24 @@ mod tests {
             ["a table", "users"]
         );
         assert!(schema.find("v").is_none());
+    }
+
+    #[test]
+    fn queries_use_the_full_name() {
+        let schema = Fetcher::new().fetch(&db()).unwrap();
+        let table = schema.find("a table").unwrap();
+        assert_eq!(table.full_name(), "\"memory\".\"main\".\"a table\"");
+        assert!(table.query().unwrap().as_str().contains("\"a table\""));
+    }
+
+    #[test]
+    fn views_are_listed_on_request() {
+        let schema = Fetcher::new().with_views(true).fetch(&db()).unwrap();
+        assert_eq!(
+            schema.iter().map(Table::name).collect::<Vec<_>>(),
+            ["a table", "users", "v"]
+        );
+        assert!(!schema.find("v").unwrap().columns().is_empty());
     }
 
     #[test]
