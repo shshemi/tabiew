@@ -1,0 +1,21 @@
+use crate::{
+    AppResult,
+    sql::ops::importers,
+    tui::popups::{
+        importers::{Import, Options, State},
+        wizard::Wizard,
+    },
+};
+
+pub type TsvImporter = Wizard<State<Tsv>>;
+
+#[derive(Debug, Default)]
+pub struct Tsv;
+
+impl Options for Tsv {
+    fn import(&mut self) -> AppResult<Option<Import>> {
+        Ok(Some(Import::new(|path| {
+            importers::Csv::new().with_delim("\\t").run(path)
+        })))
+    }
+}

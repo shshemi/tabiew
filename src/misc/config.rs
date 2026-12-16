@@ -10,7 +10,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AppResult, misc::paths::config_path, net::http::HttpConfig, new_tui::themes::theme::LoadedTheme,
+    AppResult, misc::paths::config_path, net::http::HttpConfig, tui::themes::theme::LoadedTheme,
 };
 
 use super::unwrap_or_graceful_shutdown::UnwrapOrGracefulShutdown;

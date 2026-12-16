@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     ctl::types::{ExportSpec, ImportSpec, Rows, Schema, Shape, Tabs},
     misc::{ipc, unwrap_or_graceful_shutdown::UnwrapOrGracefulShutdown},
-    new_tui,
+    tui,
 };
 
 static IPC: Mutex<Option<ipc::Channel<Message>>> = Mutex::new(None);
@@ -156,7 +156,7 @@ impl Message {
         Message::Tabs { pid }
     }
 
-    pub fn tabs_reply(tabs: &new_tui::tabs::Tabs) -> Self {
+    pub fn tabs_reply(tabs: &tui::tabs::Tabs) -> Self {
         Message::TabsReply {
             pid: id(),
             tabs: tabs.into(),

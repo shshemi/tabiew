@@ -1,8 +1,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AppResult, new_tui,
+    AppResult,
     sql::{Query, ops::fetchers::table_slice},
+    tui,
 };
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -36,8 +37,8 @@ pub struct Description {
     val: String,
 }
 
-impl From<&new_tui::tabs::Tabs> for Tabs {
-    fn from(value: &new_tui::tabs::Tabs) -> Self {
+impl From<&tui::tabs::Tabs> for Tabs {
+    fn from(value: &tui::tabs::Tabs) -> Self {
         Self {
             tabs: value.iter().map(Pane::from).collect(),
             selected: value.idx(),
@@ -45,8 +46,8 @@ impl From<&new_tui::tabs::Tabs> for Tabs {
     }
 }
 
-impl From<&new_tui::pane::Pane> for Pane {
-    fn from(value: &new_tui::pane::Pane) -> Self {
+impl From<&tui::pane::Pane> for Pane {
+    fn from(value: &tui::pane::Pane) -> Self {
         Self {
             table_stack: value
                 .iter_tables()
@@ -58,7 +59,7 @@ impl From<&new_tui::pane::Pane> for Pane {
 }
 
 impl Table {
-    fn new(table: &new_tui::table::Table, description: &new_tui::pane::TableDescription) -> Self {
+    fn new(table: &tui::table::Table, description: &tui::pane::TableDescription) -> Self {
         Self {
             schema: fields(table.query()).unwrap_or_default(),
             offset: table.offset(),
@@ -68,8 +69,8 @@ impl Table {
     }
 }
 
-impl From<&new_tui::pane::TableDescription> for Description {
-    fn from(value: &new_tui::pane::TableDescription) -> Self {
+impl From<&tui::pane::TableDescription> for Description {
+    fn from(value: &tui::pane::TableDescription) -> Self {
         Self {
             key: value.variant().to_owned(),
             val: value.description().to_owned(),

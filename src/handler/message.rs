@@ -7,8 +7,8 @@ use url::Url;
 
 use crate::{
     AppResult,
-    new_tui::{pane::TableDescription, popups::importers::Import},
     sql::Query,
+    tui::{pane::TableDescription, popups::importers::Import},
 };
 
 static SHARED_CHANNEL: LazyLock<(Sender<Message>, Mutex<Receiver<Message>>)> =

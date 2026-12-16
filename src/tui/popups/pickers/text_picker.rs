@@ -1,0 +1,93 @@
+use ratatui::widgets::{Block, Clear, Widget};
+
+use crate::tui::{
+    app_default::{AppDefault, AppTitle},
+    component::Component,
+    layouts::palette::PaletteLayout,
+    widgets::input::{Input, InputType},
+};
+
+#[derive(Debug, Default)]
+pub struct TextPicker {
+    input: Input,
+    title: Option<String>,
+}
+
+impl TextPicker {
+    pub fn with_max_len(self, max_len: usize) -> Self {
+        Self {
+            input: self.input.with_max_len(max_len),
+            ..self
+        }
+    }
+
+    pub fn with_value(self, value: String) -> Self {
+        Self {
+            input: self.input.with_value(value),
+            ..self
+        }
+    }
+
+    pub fn with_input_type(self, input_type: InputType) -> Self {
+        Self {
+            input: self.input.with_input_type(input_type),
+            ..self
+        }
+    }
+
+    pub fn with_title(self, title: impl Into<String>) -> Self {
+        Self {
+            title: Some(title.into()),
+            ..self
+        }
+    }
+
+    pub fn with_hint(self, hint: impl Into<String>) -> Self {
+        Self {
+            input: self.input.with_hint(hint.into()),
+            ..self
+        }
+    }
+
+    pub fn input(&self) -> &Input {
+        &self.input
+    }
+
+    pub fn input_mut(&mut self) -> &mut Input {
+        &mut self.input
+    }
+
+    pub fn value(&self) -> &str {
+        self.input.value()
+    }
+}
+
+impl Component for TextPicker {
+    fn render(
+        &mut self,
+        _: ratatui::prelude::Rect,
+        buf: &mut ratatui::prelude::Buffer,
+        focus_state: crate::tui::component::FocusState,
+    ) {
+        const HEIGHT: u16 = 1 + 2; // 1 line for text + upper and lower borders
+        let area = PaletteLayout::new(HEIGHT).area(buf.area);
+        Clear.render(area, buf);
+
+        let area = {
+            let mut block = Block::app_default();
+            if let Some(title) = &self.title {
+                block = block.app_title(title.as_str());
+            }
+
+            let inner = block.inner(area);
+            block.render(area, buf);
+            inner
+        };
+
+        self.input.render(area, buf, focus_state);
+    }
+
+    fn handle(&mut self, event: crossterm::event::KeyEvent) -> bool {
+        self.input.handle(event)
+    }
+}

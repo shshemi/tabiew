@@ -4,16 +4,12 @@ use anyhow::{anyhow, bail};
 
 use crate::{
     AppResult,
+    app::App,
     ctl::{
         message::Message,
         types::{ExportSpec, ImportSpec, Rows, Schema, Shape},
     },
     handler,
-    new_app::App,
-    new_tui::{
-        pane::{Pane, TableDescription},
-        popups::importers::{Import, Source, import_job::ImportJob},
-    },
     sql::{
         self, Query,
         ops::{
@@ -23,6 +19,10 @@ use crate::{
             importers,
         },
         queries::{Filter, Select, Sort},
+    },
+    tui::{
+        pane::{Pane, TableDescription},
+        popups::importers::{Import, Source, import_job::ImportJob},
     },
 };
 
@@ -423,7 +423,7 @@ mod tests {
     use std::{path::Path, process::id};
 
     use super::*;
-    use crate::new_tui::{
+    use crate::tui::{
         component::{Component, FocusState},
         tabs::Tabs,
     };

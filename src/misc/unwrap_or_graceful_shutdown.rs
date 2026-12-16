@@ -1,6 +1,6 @@
 use std::fmt::Display;
 
-use crate::new_tui::terminal::forece_stop_tui;
+use crate::tui::terminal::forece_stop_tui;
 
 pub trait UnwrapOrGracefulShutdown<T> {
     fn unwrap_or_graceful_shutdown(self) -> T;

@@ -3,6 +3,7 @@ use crossterm::event::KeyEventKind;
 use serde_json::json;
 use tabiew::{
     AppResult,
+    app::{App, loader},
     args::{Args, CtlArgs, SubCommand},
     ctl::{self, shutdown_shared_ipc_channel},
     handler::{
@@ -12,13 +13,12 @@ use tabiew::{
     misc::{
         config, osc52::flush_osc52_buffer, unwrap_or_graceful_shutdown::UnwrapOrGracefulShutdown,
     },
-    new_app::{App, loader},
-    new_tui::{
+    sql,
+    tui::{
         component::Component,
         tabs::Tabs,
         terminal::{draw, start_tui, stop_tui},
     },
-    sql,
 };
 
 fn main() {
