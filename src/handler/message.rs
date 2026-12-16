@@ -43,6 +43,7 @@ pub enum Message {
     AppDismissSchema,
     AppShowSqlQuery,
     AppDownloadDataSource(Url, Arc<dyn Reader>),
+    AppDownloadTable(Url, new_tui::popups::importers::Import),
     AppReloadConfig,
     TabsSelect(usize),
     TabsDismissSwitcher,

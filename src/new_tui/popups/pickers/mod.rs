@@ -2,6 +2,7 @@ pub mod export_target_picker;
 pub mod extension_picker;
 pub mod file_picker;
 pub mod fp_precision_picker;
+pub mod import_source_picker;
 pub mod inline_query_picker;
 pub mod list_picker;
 pub mod search_picker;
