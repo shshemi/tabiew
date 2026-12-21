@@ -52,7 +52,7 @@ fn path_to_name_frames(path: impl AsRef<Path>, key: Option<&str>) -> AppResult<N
     }
     // Fetch table names
     let names = conn
-        .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';")?
+        .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT GLOB 'sqlite_*';")?
         .query_map([], |row| row.get(0))?
         .collect::<Result<Vec<String>, _>>()?;
 
@@ -143,4 +143,26 @@ fn sqlite_to_polars_row<'a>(
         })
         .collect::<Result<Vec<_>, _>>()
         .map(polars::frame::row::Row)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn imports_sqlite_prefixed_user_tables_but_skips_internal_tables() -> AppResult<()> {
+        let file = NamedTempFile::new()?;
+        let conn = Connection::open(file.path())?;
+        conn.execute_batch(
+            "CREATE TABLE sqliteData (id INTEGER PRIMARY KEY AUTOINCREMENT);
+             INSERT INTO sqliteData DEFAULT VALUES;",
+        )?;
+
+        let frames = SqliteToDataFrames::default()
+            .read_to_data_frames(ReaderSource::File(file.path().to_owned()))?;
+        assert_eq!(frames.len(), 1);
+        assert_eq!(frames[0].0, "sqliteData");
+        assert_eq!(frames[0].1.column("id")?.i64()?.get(0), Some(1));
+        Ok(())
+    }
 }
