@@ -137,6 +137,25 @@ mod tests {
     use crate::writers::{Destination, WriteToFile, WriteToMarkdown};
 
     #[test]
+    fn literal_markup_survives_markdown_round_trip() -> AppResult<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("table.md");
+        let mut original = DataFrame::new_infer_height(vec![Column::new(
+            "message<br>".into(),
+            [
+                "literal<br>text",
+                "one<br />two\nthree",
+                "&lt;br&gt;",
+                "<b>bold</b>",
+            ],
+        )])?;
+        WriteToMarkdown.write_to_file(Destination::File(path.clone()), &mut original)?;
+        let frames = MarkdownToDataFrame.read_to_data_frames(ReaderSource::File(path))?;
+        assert_eq!(frames[0].1, original);
+        Ok(())
+    }
+
+    #[test]
     fn multiline_cells_survive_markdown_round_trip() -> AppResult<()> {
         let dir = tempfile::tempdir()?;
         let path = dir.path().join("table.md");

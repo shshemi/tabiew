@@ -77,6 +77,8 @@ fn format_value(v: &AnyValue<'_>) -> String {
 
 fn escape_cell(s: &str) -> String {
     s.replace('\\', "\\\\")
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
         .replace('|', "\\|")
         .replace('\r', "")
         .replace('\n', "<br>")
