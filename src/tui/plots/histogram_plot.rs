@@ -216,8 +216,8 @@ fn continues_histogram(counts: DataFrame, buckets: usize) -> AppResult<Vec<(Stri
     let width = (max - min) / (buckets as f64);
     let counts = arr
         .iter()
-        .flatten()
-        .zip(counts[1].as_materialized_series().u32()?.iter().flatten())
+        .zip(counts[1].as_materialized_series().u32()?.iter())
+        .filter_map(|(value, count)| value.zip(count))
         .fold(vec![0; buckets], |mut buckets, (v, c)| {
             let idx = (((v - min) / width) as usize).min(buckets.len().saturating_sub(1));
             buckets[idx] += c;
@@ -236,4 +236,20 @@ fn continues_histogram(counts: DataFrame, buckets: usize) -> AppResult<Vec<(Stri
             )
         })
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numeric_histogram_keeps_counts_aligned_when_skipping_nulls() {
+        let df = polars::df!(
+            "score" => [None, None, None, Some(1), Some(1), Some(9)]
+        )
+        .unwrap();
+
+        let bars = histogram_plot_data(&df, "score", 2).unwrap();
+        assert_eq!(bars.iter().map(|(_, count)| *count).collect_vec(), [2, 1]);
+    }
 }
